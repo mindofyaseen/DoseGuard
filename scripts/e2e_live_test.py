@@ -99,10 +99,35 @@ def main():
     assert st == 200 and "policy_engine_id" in ac
     print(f"[PASS] GET /api/agentcore -> 200 ({ac['policy_engine_id']})")
 
+    # Test self-cosign rejection (HTTP 400)
+    try:
+        req_json(
+            f"{api}/api/pharmacist/queue/TKT-001/decide",
+            method="POST",
+            payload={
+                "decision": "APPROVED",
+                "primary_pharmacist": "Dr. Vasquez",
+                "primary_license": "RPH-1",
+                "cosigner_pharmacist": "Dr. Vasquez",
+                "cosigner_license": "RPH-2",
+                "clinical_notes": "Self cosign test",
+            },
+        )
+        raise AssertionError("Self-cosign should have returned 400")
+    except urllib.error.HTTPError as exc:
+        assert exc.code == 400
+
     st, dec = req_json(
         f"{api}/api/pharmacist/queue/TKT-001/decide",
         method="POST",
-        payload={"decision": "APPROVED", "pharmacist_name": "E2E PharmD", "clinical_notes": "Lease test"},
+        payload={
+            "decision": "APPROVED",
+            "primary_pharmacist": "Dr. Vasquez",
+            "primary_license": "RPH-1",
+            "cosigner_pharmacist": "Dr. Thorne",
+            "cosigner_license": "RPH-2",
+            "clinical_notes": "Dual cosign lease test",
+        },
     )
     assert st == 200 and dec.get("lease") and dec["lease"]["lease_id"]
     lid = dec["lease"]["lease_id"]
@@ -113,7 +138,28 @@ def main():
         raise AssertionError("Replay should have returned 409")
     except urllib.error.HTTPError as exc:
         assert exc.code == 409
-    print(f"[PASS] POST /api/pharmacist/lease/{lid}/redeem -> 200 once, 409 on replay")
+    print(f"[PASS] Dual-Pharmacist Co-Sign + Lease {lid} -> 400 self-cosign, 200 once, 409 replay")
+
+    st, cedar = req_json(
+        f"{api}/api/cedar/evaluate",
+        method="POST",
+        payload={
+            "principal": {"type": "Patient", "patient_id": "P-101"},
+            "action": "submit_routine_refill",
+            "resource": {"type": "Prescription", "schedule": "SCHEDULE_II", "owner_id": "P-101"},
+            "context": {"days_since_last_fill": 28},
+        },
+    )
+    assert st == 200 and cedar["decision"] == "DENY"
+    print("[PASS] POST /api/cedar/evaluate -> 200 (DENY SCHEDULE_II)")
+
+    st, soc = req_json(f"{api}/api/soc/sessions")
+    assert st == 200 and "quarantined_count" in soc
+    print(f"[PASS] GET /api/soc/sessions -> 200 (quarantined={soc['quarantined_count']})")
+
+    st, cm = req_json(f"{api}/api/analytics/cross-model")
+    assert st == 200 and "models" in cm
+    print(f"[PASS] GET /api/analytics/cross-model -> 200 ({len(cm['models'])} models)")
 
     st, reset = req_json(f"{api}/api/demo/reset", method="POST")
     assert st == 200 and reset["reset"] is True

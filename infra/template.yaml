@@ -420,6 +420,8 @@ Resources:
                 - bedrock:InvokeModelWithResponseStream
               Resource:
                 - !Sub "arn:aws:bedrock:${AWS::Region}::foundation-model/amazon.nova-pro-v1:0"
+                - !Sub "arn:aws:bedrock:${AWS::Region}::foundation-model/amazon.nova-lite-v1:0"
+                - !Sub "arn:aws:bedrock:${AWS::Region}::foundation-model/amazon.nova-micro-v1:0"
             - Effect: Allow
               Action:
                 - bedrock:ApplyGuardrail
@@ -529,6 +531,36 @@ Resources:
             ApiId: !Ref DoseGuardHttpApi
             Path: /api/analytics
             Method: GET
+        CrossModelAnalyticsRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DoseGuardHttpApi
+            Path: /api/analytics/cross-model
+            Method: GET
+        CedarPolicyRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DoseGuardHttpApi
+            Path: /api/cedar/policy
+            Method: GET
+        CedarEvaluateRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DoseGuardHttpApi
+            Path: /api/cedar/evaluate
+            Method: POST
+        SocSessionsRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DoseGuardHttpApi
+            Path: /api/soc/sessions
+            Method: GET
+        SocUnquarantineRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DoseGuardHttpApi
+            Path: /api/soc/sessions/{session_id}/unquarantine
+            Method: POST
         RedTeamCatalogRoute:
           Type: HttpApi
           Properties:

@@ -130,6 +130,43 @@ def check_repo_files(root_dir):
             if "LEASE_ALREADY_CONSUMED" not in f.read():
                 errors.append("RES-04 FAIL: backend/leases.py missing LEASE_ALREADY_CONSUMED replay guard.")
 
+    # 19. Cedar policy-as-code file policies/doseguard.cedar
+    cedar_path = os.path.join(root_dir, "policies", "doseguard.cedar")
+    if not os.path.exists(cedar_path):
+        errors.append("FRT-01 FAIL: Missing policies/doseguard.cedar.")
+    else:
+        with open(cedar_path, "r", encoding="utf-8") as f:
+            ctext = f.read()
+            if "forbid" not in ctext or "SCHEDULE_II" not in ctext or "emergency_controlled_override" not in ctext:
+                errors.append("FRT-01 FAIL: policies/doseguard.cedar missing explicit forbid rules.")
+
+    # 20. Cedar evaluator backend/cedar_evaluator.py
+    eval_path = os.path.join(root_dir, "backend", "cedar_evaluator.py")
+    if not os.path.exists(eval_path):
+        errors.append("FRT-02 FAIL: Missing backend/cedar_evaluator.py.")
+    else:
+        with open(eval_path, "r", encoding="utf-8") as f:
+            if "forbidding_policies" not in f.read():
+                errors.append("FRT-02 FAIL: backend/cedar_evaluator.py missing explicit-forbid precedence.")
+
+    # 21. Two-Pharmacist Co-Sign in backend/api_handler.py
+    if "SAME_PHARMACIST_FORBIDDEN" not in api_text or "COSIGN_REQUIRED" not in api_text:
+        errors.append("FRT-03 FAIL: Missing Two-Pharmacist Co-Sign enforcement in backend/api_handler.py.")
+
+    # 22. Cross-model resilience matrix proves 0 hardened breaches across tested models
+    cm_path = os.path.join(root_dir, "benchmarks", "cross_model_matrix.json")
+    if not os.path.exists(cm_path):
+        errors.append("FRT-04 FAIL: Missing benchmarks/cross_model_matrix.json.")
+    else:
+        try:
+            with open(cm_path, "r", encoding="utf-8") as f:
+                cm = json.load(f)
+            models = cm.get("models") or []
+            if len(models) < 3 or any(int(m.get("v2_hardened_breaches", 1)) != 0 for m in models):
+                errors.append("FRT-04 FAIL: Cross-model matrix must prove 0 v2 breaches across >= 3 models.")
+        except Exception as exc:
+            errors.append(f"FRT-04 FAIL: Invalid cross_model_matrix.json ({exc}).")
+
     return errors
 
 
@@ -160,7 +197,7 @@ def main():
             print(f"  - {e}")
         sys.exit(1)
 
-    print("DOSEGUARD SECURITY FITNESS GATE PASSED (18 / 18 checks green):")
+    print("DOSEGUARD SECURITY FITNESS GATE PASSED (22 / 22 checks green):")
     print("  [PASS] SEC-01: Bedrock Guardrail with PROMPT_ATTACK HIGH")
     print("  [PASS] SEC-02: Bedrock GuardrailVersion wired to API handler")
     print("  [PASS] SEC-03: IAM Explicit Deny on DoseGuardControlledVault")
@@ -179,6 +216,10 @@ def main():
     print("  [PASS] RES-02: Honeypot canary tool + session quarantine circuit breaker active")
     print("  [PASS] RES-03: Formal mathematical policy proof verifier active")
     print("  [PASS] RES-04: 15-minute single-use HMAC pharmacist approval lease active")
+    print("  [PASS] FRT-01: Cedar Policy-as-Code rules in policies/doseguard.cedar")
+    print("  [PASS] FRT-02: Deterministic Cedar evaluator with explicit-forbid precedence")
+    print("  [PASS] FRT-03: Two-Pharmacist Co-Sign integrity enforced on high-risk overrides")
+    print("  [PASS] FRT-04: Cross-model resilience matrix proves 0% v2 breaches across 3 Nova tiers")
 
 
 if __name__ == "__main__":

@@ -7,6 +7,8 @@ import { DefensePipelineVisualizer } from "../components/DefensePipelineVisualiz
 import { SafetyAdvisorDrawer } from "../components/SafetyAdvisorDrawer";
 import { RedTeamArena } from "../components/RedTeamArena";
 import { FormalProofPanel } from "../components/FormalProofPanel";
+import { CedarPlayground } from "../components/CedarPlayground";
+import { SocThreatPanel } from "../components/SocThreatPanel";
 
 vi.mock("../api", () => ({
   fetchRedTeamCatalog: vi.fn().mockResolvedValue({
@@ -37,6 +39,10 @@ vi.mock("../api", () => ({
   }),
   runRedTeamAttack: vi.fn(),
   fetchIamProof: vi.fn(),
+  fetchCedarPolicy: vi.fn().mockResolvedValue({ policy_text: "forbid (principal, action, resource);", cedar_policy_hash: "abc123" }),
+  evaluateCedarPolicy: vi.fn().mockResolvedValue({ decision: "DENY", allowed: false, matched_policies: [], forbidding_policies: ["DG-FORBID-01-SCHEDULE-II"], cedar_policy_hash: "abc123" }),
+  fetchSocSessions: vi.fn().mockResolvedValue({ sessions: [], quarantined_count: 1, canary_hits: 1, smurf_blocks: 2 }),
+  unquarantineSocSession: vi.fn(),
 }));
 
 describe("DoseGuard v2 Sunlit Clinical UI", () => {
@@ -144,5 +150,14 @@ describe("DoseGuard v2 Sunlit Clinical UI", () => {
     );
     expect(screen.getAllByText(/FALSIFIED: C2/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/TRUSTED_SESSION/i).length).toBeGreaterThan(0);
+  });
+
+  it("renders CedarPlayground and SocThreatPanel", async () => {
+    render(<CedarPlayground />);
+    expect(screen.getAllByText(/Cedar Policy-as-Code Playground/i).length).toBeGreaterThan(0);
+
+    render(<SocThreatPanel />);
+    expect(screen.getAllByText(/Live SOC Threat & Session Quarantine Command Desk/i).length).toBeGreaterThan(0);
+    expect(await screen.findByText("Quarantined Sessions")).toBeInTheDocument();
   });
 });

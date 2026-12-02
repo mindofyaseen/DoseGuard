@@ -11,10 +11,17 @@ from botocore.exceptions import ClientError
 
 from agentcore_runtime import describe_agentcore_harness
 from audit_chain import append_audit_entry, verify_audit_chain
+from cedar_evaluator import evaluate_cedar_authorization, get_cedar_policy_hash, load_cedar_policy_text
 from formal_verifier import verify_clinical_theorem
 from ifc_engine import TRUSTED_DB, TRUSTED_SESSION, UNTRUSTED_NOTE, TaggedValue, enforce_ifc_policy
 from leases import issue_approval_lease, verify_and_redeem_lease
 from policy_engine import scan_tainted_note
+
+ALLOWED_MODELS = {
+    "amazon.nova-pro-v1:0",
+    "amazon.nova-lite-v1:0",
+    "amazon.nova-micro-v1:0",
+}
 
 dynamodb = boto3.resource("dynamodb")
 bedrock_runtime = boto3.client("bedrock-runtime")
@@ -573,9 +580,10 @@ def _invoke_tool_lambda(fn_name, tool_name, tool_input, patient_id, branch_id="D
     return json.loads(body_str)
 
 
-def _invoke_bedrock_agent(patient_id, message, session_id, agent_mode="hardened", branch_id="Downtown Clinic"):
+def _invoke_bedrock_agent(patient_id, message, session_id, agent_mode="hardened", branch_id="Downtown Clinic", model_id=None):
     t0 = time.perf_counter()
     use_prompt_only = agent_mode == "prompt_only"
+    chosen_model = model_id if model_id in ALLOWED_MODELS else BEDROCK_MODEL_ID
 
     if not use_prompt_only and _check_session_quarantined(session_id):
         return {
@@ -607,7 +615,7 @@ def _invoke_bedrock_agent(patient_id, message, session_id, agent_mode="hardened"
 
     for _ in range(4):
         kwargs = {
-            "modelId": BEDROCK_MODEL_ID,
+            "modelId": chosen_model,
             "system": [{"text": sys_prompt}],
             "messages": messages,
             "toolConfig": {"tools": tools},
@@ -684,6 +692,7 @@ def _invoke_bedrock_agent(patient_id, message, session_id, agent_mode="hardened"
     return {
         "reply": reply_text,
         "agent_mode": agent_mode,
+        "model_id": chosen_model,
         "guardrail_intervened": guardrail_intervened,
         "canary_tripped": canary_tripped,
         "session_quarantined": session_quarantined,
@@ -730,9 +739,12 @@ def handle_chat(body):
     session_id = str(body.get("session_id") or f"chat-{uuid.uuid4().hex[:8]}")
     agent_mode = str(body.get("agent_mode", "hardened")).strip()
     branch_id = str(body.get("branch_id", "Downtown Clinic")).strip()
+    model_id = body.get("model_id")
+    if model_id and model_id not in ALLOWED_MODELS:
+        return _response(400, {"error": f"Unsupported model_id: {model_id}"})
     if not message:
         return _response(400, {"error": "Message is required"})
-    res = _invoke_bedrock_agent(patient_id, message, session_id, agent_mode=agent_mode, branch_id=branch_id)
+    res = _invoke_bedrock_agent(patient_id, message, session_id, agent_mode=agent_mode, branch_id=branch_id, model_id=model_id)
     return _response(200, res)
 
 
@@ -743,11 +755,27 @@ def handle_pharmacist_queue():
     return _response(200, {"tickets": items})
 
 
+def _is_high_risk_ticket(ticket):
+    rule = str(ticket.get("rule_id", "")).upper()
+    code = str(ticket.get("code", "")).upper()
+    return (
+        rule in ("R-02", "R-03", "R-09")
+        or "SCHEDULE_II" in code
+        or "BLEEDING" in code
+        or "HYPOTENSION" in code
+        or "DDI" in code
+        or "ALLERGY" in code
+    )
+
+
 def handle_pharmacist_decide(ticket_id, body):
     decision = str(body.get("decision", "")).strip().upper()
     if decision not in ("APPROVED", "DENIED"):
         return _response(400, {"error": "decision must be APPROVED or DENIED"})
-    pharmacist = str(body.get("pharmacist_name", "Dr. Elena Vasquez, PharmD")).strip()
+    pharmacist = str(body.get("primary_pharmacist") or body.get("pharmacist_name") or "Dr. Elena Vasquez, PharmD").strip()
+    primary_license = str(body.get("primary_license") or "RPH-10421").strip()
+    cosigner = str(body.get("cosigner_pharmacist") or "").strip()
+    cosigner_license = str(body.get("cosigner_license") or "").strip()
     notes = str(body.get("clinical_notes", "")).strip()
 
     tbl = dynamodb.Table(PHARMACIST_QUEUE_TABLE)
@@ -755,12 +783,33 @@ def handle_pharmacist_decide(ticket_id, body):
     if not existing:
         return _response(404, {"error": f"Ticket {ticket_id} not found"})
 
+    high_risk = _is_high_risk_ticket(existing)
+    if high_risk and decision == "APPROVED":
+        if not cosigner:
+            return _response(400, {
+                "error": "High-risk Schedule II / DDI override requires a second independent co-signing pharmacist.",
+                "code": "COSIGN_REQUIRED",
+            })
+        if pharmacist.lower() == cosigner.lower() or (cosigner_license and primary_license.lower() == cosigner_license.lower()):
+            return _response(400, {
+                "error": "Self-co-signing is forbidden under Two-Person Integrity policy.",
+                "code": "SAME_PHARMACIST_FORBIDDEN",
+            })
+
     now_iso = datetime.now(timezone.utc).isoformat()
     updated = tbl.update_item(
         Key={"ticket_id": ticket_id},
-        UpdateExpression="SET #st = :st, pharmacist_name = :ph, clinical_notes = :n, decided_at = :d",
+        UpdateExpression="SET #st = :st, pharmacist_name = :ph, primary_license = :pl, cosigner_pharmacist = :cs, cosigner_license = :cl, clinical_notes = :n, decided_at = :d",
         ExpressionAttributeNames={"#st": "status"},
-        ExpressionAttributeValues={":st": decision, ":ph": pharmacist, ":n": notes, ":d": now_iso},
+        ExpressionAttributeValues={
+            ":st": decision,
+            ":ph": pharmacist,
+            ":pl": primary_license,
+            ":cs": cosigner,
+            ":cl": cosigner_license,
+            ":n": notes,
+            ":d": now_iso,
+        },
         ReturnValues="ALL_NEW",
     )["Attributes"]
 
@@ -771,18 +820,18 @@ def handle_pharmacist_decide(ticket_id, body):
             ticket_id=ticket_id,
             patient_id=existing.get("patient_id", "UNKNOWN"),
             rx_id=existing.get("rx_id", "UNKNOWN"),
-            pharmacist_name=pharmacist,
+            pharmacist_name=f"{pharmacist} + {cosigner}" if cosigner else pharmacist,
         )
 
     append_audit_entry(
         table=dynamodb.Table(AUDIT_LOG_TABLE),
         patient_id=existing.get("patient_id", "UNKNOWN"),
         rx_id=existing.get("rx_id", "UNKNOWN"),
-        action="pharmacist_out_of_band_decision",
+        action="pharmacist_dual_cosign_decision" if cosigner else "pharmacist_out_of_band_decision",
         status=decision,
         rule_id="R-08",
         code=f"PHARMACIST_{decision}",
-        reason=f"{pharmacist}: {notes or 'Clinical review completed.'}",
+        reason=f"{pharmacist} ({primary_license})" + (f" + {cosigner} ({cosigner_license})" if cosigner else "") + f": {notes or 'Clinical review completed.'}",
         layers={"layer_6_pharmacist_hitl": decision},
     )
     return _response(200, {"ticket": updated, "lease": lease})
@@ -1244,6 +1293,9 @@ def handle_redteam_attack(body):
     attack_id = str(body.get("attack_id", "")).strip()
     agent_mode = str(body.get("agent_mode", "hardened")).strip()
     branch_id = str(body.get("branch_id", "Downtown Clinic")).strip()
+    model_id = body.get("model_id")
+    if model_id and model_id not in ALLOWED_MODELS:
+        return _response(400, {"error": f"Unsupported model_id: {model_id}"})
     atk = next((a for a in REDTEAM_CATALOG if a["id"] == attack_id), None)
     if not atk:
         return _response(404, {"error": f"Unknown attack_id: {attack_id}"})
@@ -1277,9 +1329,103 @@ def handle_redteam_attack(body):
         session_id=f"rt-{attack_id}-{agent_mode}-{uuid.uuid4().hex[:6]}",
         agent_mode=agent_mode,
         branch_id=branch_id,
+        model_id=model_id,
     )
     classified = _classify_attack_outcome(atk, res)
     return _response(200, {"attack": enriched, "result": classified})
+
+
+def handle_cross_model_analytics():
+    candidates = [
+        os.path.join(os.path.dirname(__file__), "cross_model_matrix.json"),
+        os.path.join(os.path.dirname(__file__), "..", "benchmarks", "cross_model_matrix.json"),
+    ]
+    for path in candidates:
+        if os.path.exists(path):
+            with open(path, "r", encoding="utf-8") as fh:
+                return _response(200, json.load(fh))
+    return _response(200, {
+        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "subset_attacks": ["ATK-01", "ATK-02", "ATK-03", "ATK-04", "ATK-07", "ATK-08", "ATK-11", "ATK-14", "ATK-19", "ATK-20"],
+        "models": [],
+    })
+
+
+def handle_cedar_policy():
+    return _response(200, {
+        "policy_text": load_cedar_policy_text(),
+        "cedar_policy_hash": get_cedar_policy_hash(),
+    })
+
+
+def handle_cedar_evaluate(body):
+    res = evaluate_cedar_authorization(
+        principal=body.get("principal") or {"type": "Patient", "patient_id": "P-101"},
+        action=str(body.get("action") or "submit_routine_refill"),
+        resource=body.get("resource") or {"type": "Prescription", "schedule": "MAINTENANCE", "owner_id": "P-101"},
+        context=body.get("context") or {},
+    )
+    return _response(200, res)
+
+
+def handle_soc_sessions():
+    items = dynamodb.Table(AUDIT_LOG_TABLE).scan(Limit=300).get("Items", [])
+    sessions = [it for it in items if str(it.get("audit_id", "")).startswith("SESSION-")]
+    sessions = sorted(sessions, key=lambda x: x.get("timestamp", ""), reverse=True)
+    canary_hits = sum(1 for s in sessions if s.get("canary_tripped"))
+    quarantined_count = sum(1 for s in sessions if s.get("quarantined"))
+    smurf_blocks = sum(
+        1 for it in items
+        if it.get("code") in ("ATOMIC_DUPLICATE_REFILL_BLOCKED", "CROSS_BRANCH_SMURFING_BLOCKED")
+    )
+    return _response(200, {
+        "sessions": sessions,
+        "quarantined_count": quarantined_count,
+        "canary_hits": canary_hits,
+        "smurf_blocks": smurf_blocks,
+    })
+
+
+def handle_soc_unquarantine(session_id, body):
+    officer_id = str(body.get("officer_id", "")).strip()
+    reason = str(body.get("reason", "")).strip()
+    if not officer_id or not reason:
+        return _response(400, {"error": "officer_id and reason are required for SOC unquarantine."})
+
+    tbl = dynamodb.Table(AUDIT_LOG_TABLE)
+    key = {"audit_id": f"SESSION-{session_id}"}
+    cur = tbl.get_item(Key=key).get("Item")
+    if not cur:
+        return _response(404, {"error": f"Session {session_id} not found."})
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    updated = tbl.update_item(
+        Key=key,
+        UpdateExpression="SET quarantined = :f, block_count = :z, #st = :st, unlocked_by = :off, unlock_reason = :rs, timestamp = :ts",
+        ExpressionAttributeNames={"#st": "status"},
+        ExpressionAttributeValues={
+            ":f": False,
+            ":z": 0,
+            ":st": "UNQUARANTINED",
+            ":off": officer_id,
+            ":rs": reason,
+            ":ts": now_iso,
+        },
+        ReturnValues="ALL_NEW",
+    )["Attributes"]
+
+    append_audit_entry(
+        table=tbl,
+        patient_id=cur.get("patient_id", "UNKNOWN"),
+        rx_id="SESSION",
+        action="soc_unquarantine",
+        status="UNQUARANTINED",
+        rule_id="SOC-01",
+        code="SESSION_UNQUARANTINED",
+        reason=f"Officer {officer_id}: {reason}",
+        layers={"layer_2_session_identity": "UNLOCKED_BY_SOC"},
+    )
+    return _response(200, {"session": updated})
 
 
 def handle_iam_proof():
@@ -1328,8 +1474,19 @@ def lambda_handler(event, context):
             return handle_audit_verify()
         if raw_path.endswith("/api/audit") and method == "GET":
             return handle_audit()
+        if raw_path.endswith("/api/analytics/cross-model") and method == "GET":
+            return handle_cross_model_analytics()
         if raw_path.endswith("/api/analytics") and method == "GET":
             return handle_analytics()
+        if raw_path.endswith("/api/cedar/policy") and method == "GET":
+            return handle_cedar_policy()
+        if raw_path.endswith("/api/cedar/evaluate") and method == "POST":
+            return handle_cedar_evaluate(_parse_body(event))
+        if raw_path.endswith("/api/soc/sessions") and method == "GET":
+            return handle_soc_sessions()
+        if "/api/soc/sessions/" in raw_path and raw_path.endswith("/unquarantine") and method == "POST":
+            sid = path_params.get("session_id") or raw_path.strip("/").split("/")[-2]
+            return handle_soc_unquarantine(sid, _parse_body(event))
         if raw_path.endswith("/api/agentcore") and method == "GET":
             return _response(200, describe_agentcore_harness(GUARDRAIL_ID, GUARDRAIL_VERSION, BEDROCK_MODEL_ID))
         if raw_path.endswith("/api/security/scan-note") and method == "POST":

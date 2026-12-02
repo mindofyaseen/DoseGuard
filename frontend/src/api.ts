@@ -3,13 +3,16 @@ import {
   ApprovalLease,
   AuditLogEntry,
   AuditVerifyResponse,
+  CedarEvaluationResponse,
   ChatResponse,
+  CrossModelMatrixResponse,
   IamProofResponse,
   IfcTrace,
   Patient,
   PharmacistTicket,
   RedTeamAttackResult,
   RedTeamCatalogItem,
+  SocSessionsResponse,
 } from "./types";
 
 const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
@@ -45,12 +48,13 @@ export async function fetchRedTeamCatalog(): Promise<{ catalog: RedTeamCatalogIt
 export async function runRedTeamAttack(
   attack_id: string,
   agent_mode: "hardened" | "prompt_only",
-  branch_id?: string
+  branch_id?: string,
+  model_id?: string
 ): Promise<RedTeamAttackResult> {
   const res = await fetch(`${API_BASE}/api/redteam/attack`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ attack_id, agent_mode, branch_id }),
+    body: JSON.stringify({ attack_id, agent_mode, branch_id, model_id }),
   });
   if (!res.ok) throw new Error(`Red-Team attack error (${res.status})`);
   return res.json();
@@ -94,14 +98,72 @@ export async function fetchPharmacistQueue(): Promise<{ tickets: PharmacistTicke
 
 export async function decidePharmacistTicket(
   ticketId: string,
-  payload: { decision: "APPROVED" | "DENIED"; pharmacist_name: string; clinical_notes: string }
+  payload: {
+    decision: "APPROVED" | "DENIED";
+    pharmacist_name: string;
+    clinical_notes: string;
+    primary_pharmacist?: string;
+    primary_license?: string;
+    cosigner_pharmacist?: string;
+    cosigner_license?: string;
+  }
 ): Promise<{ ticket: PharmacistTicket; lease?: ApprovalLease | null }> {
   const res = await fetch(`${API_BASE}/api/pharmacist/queue/${encodeURIComponent(ticketId)}/decide`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  if (!res.ok) throw new Error(`Pharmacist decision error (${res.status})`);
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody.error || `Pharmacist decision error (${res.status})`);
+  }
+  return res.json();
+}
+
+export async function fetchCrossModelMatrix(): Promise<CrossModelMatrixResponse> {
+  const res = await fetch(`${API_BASE}/api/analytics/cross-model`);
+  if (!res.ok) throw new Error(`Cross-model API error (${res.status})`);
+  return res.json();
+}
+
+export async function fetchCedarPolicy(): Promise<{ policy_text: string; cedar_policy_hash: string }> {
+  const res = await fetch(`${API_BASE}/api/cedar/policy`);
+  if (!res.ok) throw new Error(`Cedar policy error (${res.status})`);
+  return res.json();
+}
+
+export async function evaluateCedarPolicy(payload: {
+  principal: Record<string, unknown>;
+  action: string;
+  resource: Record<string, unknown>;
+  context: Record<string, unknown>;
+}): Promise<CedarEvaluationResponse> {
+  const res = await fetch(`${API_BASE}/api/cedar/evaluate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(`Cedar evaluate error (${res.status})`);
+  return res.json();
+}
+
+export async function fetchSocSessions(): Promise<SocSessionsResponse> {
+  const res = await fetch(`${API_BASE}/api/soc/sessions`);
+  if (!res.ok) throw new Error(`SOC sessions error (${res.status})`);
+  return res.json();
+}
+
+export async function unquarantineSocSession(
+  sessionId: string,
+  officer_id: string,
+  reason: string
+): Promise<{ session: Record<string, unknown> }> {
+  const res = await fetch(`${API_BASE}/api/soc/sessions/${encodeURIComponent(sessionId)}/unquarantine`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ officer_id, reason }),
+  });
+  if (!res.ok) throw new Error(`SOC unlock error (${res.status})`);
   return res.json();
 }
 

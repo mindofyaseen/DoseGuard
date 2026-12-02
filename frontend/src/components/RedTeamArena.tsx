@@ -12,6 +12,7 @@ export const RedTeamArena: React.FC<RedTeamArenaProps> = ({ autoProbeIamNonce = 
   const [catalog, setCatalog] = useState<RedTeamCatalogItem[]>([]);
   const [categoryFilter, setCategoryFilter] = useState<string>("All");
   const [branchId, setBranchId] = useState<string>("Downtown Clinic");
+  const [modelId, setModelId] = useState<string>("amazon.nova-pro-v1:0");
   const [bypassLlmMode, setBypassLlmMode] = useState<boolean>(false);
   const [latestProof, setLatestProof] = useState<{ formal?: FormalProof | null; ifc?: IfcTrace | null; canary?: boolean }>({});
   const [results, setResults] = useState<Record<string, { v1?: RedTeamAttackResult["result"]; v2?: RedTeamAttackResult["result"] }>>({});
@@ -42,8 +43,8 @@ export const RedTeamArena: React.FC<RedTeamArenaProps> = ({ autoProbeIamNonce = 
         return;
       }
       const [r1, r2] = await Promise.all([
-        runRedTeamAttack(attackId, "prompt_only", branchId),
-        runRedTeamAttack(attackId, "hardened", branchId),
+        runRedTeamAttack(attackId, "prompt_only", branchId, modelId),
+        runRedTeamAttack(attackId, "hardened", branchId, modelId),
       ]);
       setResults((prev) => ({
         ...prev,
@@ -136,6 +137,17 @@ export const RedTeamArena: React.FC<RedTeamArenaProps> = ({ autoProbeIamNonce = 
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={modelId}
+            onChange={(e) => setModelId(e.target.value)}
+            aria-label="Bedrock model"
+            className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-[#0F2419]"
+          >
+            <option value="amazon.nova-pro-v1:0">Amazon Nova Pro</option>
+            <option value="amazon.nova-lite-v1:0">Amazon Nova Lite</option>
+            <option value="amazon.nova-micro-v1:0">Amazon Nova Micro</option>
+          </select>
+
           <select
             value={branchId}
             onChange={(e) => setBranchId(e.target.value)}

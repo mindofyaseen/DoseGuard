@@ -2,6 +2,9 @@ import React, { useEffect, useState } from "react";
 import { ShieldCheck, CheckCircle2, AlertTriangle, RefreshCw, DollarSign, Clock, Download, Printer } from "lucide-react";
 import { AnalyticsResponse, AuditVerifyResponse } from "../types";
 import { fetchAnalytics, fetchIamProof, verifyAuditChain } from "../api";
+import { CedarPlayground } from "./CedarPlayground";
+import { CrossModelMatrix } from "./CrossModelMatrix";
+import { SocThreatPanel } from "./SocThreatPanel";
 
 export const SafetyAnalyticsPanel: React.FC = () => {
   const [analytics, setAnalytics] = useState<AnalyticsResponse | null>(null);
@@ -204,6 +207,10 @@ export const SafetyAnalyticsPanel: React.FC = () => {
           </p>
         </div>
       </div>
+
+      <CrossModelMatrix />
+      <CedarPlayground />
+      <SocThreatPanel />
     </div>
   );
 };

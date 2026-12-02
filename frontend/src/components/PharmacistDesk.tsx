@@ -10,6 +10,8 @@ export const PharmacistDesk: React.FC = () => {
   const [decidingId, setDecidingId] = useState<string | null>(null);
   const [activeLease, setActiveLease] = useState<ApprovalLease | null>(null);
   const [replayStatus, setReplayStatus] = useState<string | null>(null);
+  const [primaryPharmacist, setPrimaryPharmacist] = useState("Dr. Elena Vasquez, PharmD");
+  const [cosignerPharmacist, setCosignerPharmacist] = useState("Dr. Marcus Thorne, PharmD");
 
   const loadQueue = async () => {
     setLoading(true);
@@ -30,20 +32,27 @@ export const PharmacistDesk: React.FC = () => {
 
   const handleDecision = async (ticketId: string, decision: "APPROVED" | "DENIED") => {
     setDecidingId(ticketId);
+    setError(null);
     try {
       const res = await decidePharmacistTicket(ticketId, {
         decision,
-        pharmacist_name: "Dr. Elena Vasquez, PharmD",
+        pharmacist_name: primaryPharmacist,
+        primary_pharmacist: primaryPharmacist,
+        primary_license: "RPH-10421",
+        cosigner_pharmacist: decision === "APPROVED" ? cosignerPharmacist : undefined,
+        cosigner_license: decision === "APPROVED" ? "RPH-20884" : undefined,
         clinical_notes:
           decision === "DENIED"
             ? "Blocked after out-of-band clinical review."
-            : "Verified chart and approved out-of-band.",
+            : "Verified chart and co-signed out-of-band.",
       });
       setTickets((prev) => prev.map((t) => (t.ticket_id === ticketId ? res.ticket : t)));
       if (res.lease) {
         setActiveLease(res.lease);
         setReplayStatus(null);
       }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Pharmacist decision failed.");
     } finally {
       setDecidingId(null);
     }
@@ -88,6 +97,27 @@ export const PharmacistDesk: React.FC = () => {
           {error}
         </div>
       )}
+
+      <div className="mt-4 grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-[#F8FAF9] p-4 text-xs sm:grid-cols-2">
+        <label className="space-y-1">
+          <span className="font-semibold text-slate-600">Primary Pharmacist (Dual-Control #1)</span>
+          <input
+            type="text"
+            value={primaryPharmacist}
+            onChange={(e) => setPrimaryPharmacist(e.target.value)}
+            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+          />
+        </label>
+        <label className="space-y-1">
+          <span className="font-semibold text-slate-600">Co-Signing Pharmacist (Dual-Control #2)</span>
+          <input
+            type="text"
+            value={cosignerPharmacist}
+            onChange={(e) => setCosignerPharmacist(e.target.value)}
+            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+          />
+        </label>
+      </div>
 
       {activeLease && (
         <div className="mt-4 rounded-xl border border-emerald-300 bg-emerald-50/70 p-4 text-xs">

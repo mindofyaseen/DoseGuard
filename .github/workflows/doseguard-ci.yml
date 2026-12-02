@@ -22,10 +22,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install boto3 pytest
 
-      - name: Run 18-Check Security Fitness Gate
+      - name: Run 22-Check Security Fitness Gate
         run: python scripts/security_fitness_check.py
 
-      - name: Run 100+ Backend Unit & Research Tests
+      - name: Run 130+ Backend Unit & Frontier Tests
         run: python -m pytest -v tests/
 
   frontend-build-check:

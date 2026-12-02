@@ -170,7 +170,7 @@ export function App() {
               <span>MIT Open Source | Built on Amazon Bedrock</span>
             </div>
             <div className="font-mono text-[#059669]">
-              6 External Defense Layers | 0/22 Red-Team Breaches | 18/18 Security Gate
+              6 External Defense Layers | 0/22 Red-Team Breaches | 22/22 Security Gate
             </div>
           </div>
         </footer>

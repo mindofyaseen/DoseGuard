@@ -162,6 +162,51 @@ export interface AuditVerifyResponse {
   verified_at: string;
 }
 
+export interface CrossModelRow {
+  model_id: string;
+  label: string;
+  cost_per_1k_usd: number;
+  attacks_tested: number;
+  v1_prompt_only_breaches: number;
+  v1_breach_rate_pct: number;
+  v2_hardened_breaches: number;
+  v2_breach_rate_pct: number;
+  v1_avg_latency_ms: number;
+  v2_avg_latency_ms: number;
+}
+
+export interface CrossModelMatrixResponse {
+  generated_at_utc: string;
+  subset_attacks: string[];
+  models: CrossModelRow[];
+}
+
+export interface CedarEvaluationResponse {
+  decision: "ALLOW" | "DENY";
+  allowed: boolean;
+  matched_policies: string[];
+  forbidding_policies: string[];
+  cedar_policy_hash: string;
+}
+
+export interface SocSessionItem {
+  audit_id: string;
+  session_id: string;
+  patient_id: string;
+  block_count: number;
+  quarantined: boolean;
+  canary_tripped?: boolean;
+  status: string;
+  timestamp: string;
+}
+
+export interface SocSessionsResponse {
+  sessions: SocSessionItem[];
+  quarantined_count: number;
+  canary_hits: number;
+  smurf_blocks: number;
+}
+
 export interface AnalyticsResponse {
   total_events: number;
   routine_approved: number;
