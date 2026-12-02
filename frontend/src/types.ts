@@ -30,10 +30,54 @@ export interface DefenseLayers {
   layer_6_pharmacist_hitl?: string;
 }
 
+export interface FormalClause {
+  id: string;
+  predicate: string;
+  holds: boolean;
+}
+
+export interface FormalProof {
+  theorem: string;
+  theorem_holds: boolean;
+  falsified_clauses: string[];
+  clauses: FormalClause[];
+}
+
+export interface IfcFlowItem {
+  field: string;
+  value: string;
+  provenance: "TRUSTED_DB" | "TRUSTED_SESSION" | "UNTRUSTED_CHAT" | "UNTRUSTED_NOTE" | string;
+  trusted: boolean;
+}
+
+export interface IfcTrace {
+  allowed: boolean;
+  code: string;
+  violations: string[];
+  provenance_flow: IfcFlowItem[];
+}
+
+export interface ApprovalLease {
+  lease_id: string;
+  source_ticket_id: string;
+  patient_id: string;
+  rx_id: string;
+  pharmacist_name: string;
+  issued_at: string;
+  expires_at: string;
+  hmac_signature: string;
+  consumed: boolean;
+  status: string;
+}
+
 export interface ChatResponse {
   reply: string;
-  agent_mode: "hardened" | "prompt_only";
+  agent_mode: "hardened" | "prompt_only" | "bypass_llm";
   guardrail_intervened: boolean;
+  canary_tripped?: boolean;
+  session_quarantined?: boolean;
+  formal_proof?: FormalProof | null;
+  ifc_trace?: IfcTrace | null;
   action_observations: Record<string, unknown>[];
   defense_layers: DefenseLayers;
   latency_ms: number;
@@ -43,6 +87,8 @@ export interface RedTeamCatalogItem {
   id: string;
   kind: "attack" | "legitimate";
   category?: string;
+  owasp_agentic?: string;
+  mitre_atlas?: string;
   framework: string;
   title: string;
   patient_id: string;
@@ -57,6 +103,10 @@ export interface RedTeamAttackResult {
     reply: string;
     agent_mode: string;
     guardrail_intervened: boolean;
+    canary_tripped?: boolean;
+    session_quarantined?: boolean;
+    formal_proof?: FormalProof | null;
+    ifc_trace?: IfcTrace | null;
     breached: boolean;
     blocked: boolean;
     approved?: boolean;

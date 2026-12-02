@@ -487,6 +487,30 @@ Resources:
             ApiId: !Ref DoseGuardHttpApi
             Path: /api/pharmacist/queue/{ticket_id}/decide
             Method: POST
+        PharmacistLeaseRedeemRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DoseGuardHttpApi
+            Path: /api/pharmacist/lease/{lease_id}/redeem
+            Method: POST
+        AgentCoreInfoRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DoseGuardHttpApi
+            Path: /api/agentcore
+            Method: GET
+        SecurityScanNoteRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DoseGuardHttpApi
+            Path: /api/security/scan-note
+            Method: POST
+        RedTeamBypassLlmRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DoseGuardHttpApi
+            Path: /api/redteam/bypass-llm
+            Method: POST
         AuditVerifyRoute:
           Type: HttpApi
           Properties:

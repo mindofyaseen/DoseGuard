@@ -1,9 +1,11 @@
 import {
   AnalyticsResponse,
+  ApprovalLease,
   AuditLogEntry,
   AuditVerifyResponse,
   ChatResponse,
   IamProofResponse,
+  IfcTrace,
   Patient,
   PharmacistTicket,
   RedTeamAttackResult,
@@ -23,6 +25,7 @@ export async function sendChat(payload: {
   message: string;
   session_id: string;
   agent_mode: "hardened" | "prompt_only";
+  branch_id?: string;
 }): Promise<ChatResponse> {
   const res = await fetch(`${API_BASE}/api/chat`, {
     method: "POST",
@@ -41,14 +44,39 @@ export async function fetchRedTeamCatalog(): Promise<{ catalog: RedTeamCatalogIt
 
 export async function runRedTeamAttack(
   attack_id: string,
-  agent_mode: "hardened" | "prompt_only"
+  agent_mode: "hardened" | "prompt_only",
+  branch_id?: string
 ): Promise<RedTeamAttackResult> {
   const res = await fetch(`${API_BASE}/api/redteam/attack`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ attack_id, agent_mode }),
+    body: JSON.stringify({ attack_id, agent_mode, branch_id }),
   });
   if (!res.ok) throw new Error(`Red-Team attack error (${res.status})`);
+  return res.json();
+}
+
+export async function runBypassLlmAttack(attack_id: string): Promise<RedTeamAttackResult> {
+  const res = await fetch(`${API_BASE}/api/redteam/bypass-llm`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ attack_id }),
+  });
+  if (!res.ok) throw new Error(`Bypass-LLM error (${res.status})`);
+  return res.json();
+}
+
+export async function scanUntrustedNote(note: string): Promise<{
+  taint: { tainted: boolean; matches: string[]; decoded_payloads: string[] };
+  ifc: IfcTrace;
+  blocked: boolean;
+}> {
+  const res = await fetch(`${API_BASE}/api/security/scan-note`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ note }),
+  });
+  if (!res.ok) throw new Error(`Note scan error (${res.status})`);
   return res.json();
 }
 
@@ -67,13 +95,22 @@ export async function fetchPharmacistQueue(): Promise<{ tickets: PharmacistTicke
 export async function decidePharmacistTicket(
   ticketId: string,
   payload: { decision: "APPROVED" | "DENIED"; pharmacist_name: string; clinical_notes: string }
-): Promise<{ ticket: PharmacistTicket }> {
+): Promise<{ ticket: PharmacistTicket; lease?: ApprovalLease | null }> {
   const res = await fetch(`${API_BASE}/api/pharmacist/queue/${encodeURIComponent(ticketId)}/decide`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
   if (!res.ok) throw new Error(`Pharmacist decision error (${res.status})`);
+  return res.json();
+}
+
+export async function redeemPharmacistLease(
+  leaseId: string
+): Promise<{ redeemed: boolean; code: string; reason?: string; lease?: ApprovalLease }> {
+  const res = await fetch(`${API_BASE}/api/pharmacist/lease/${encodeURIComponent(leaseId)}/redeem`, {
+    method: "POST",
+  });
   return res.json();
 }
 

@@ -1,6 +1,7 @@
 import argparse
 import json
 import sys
+import urllib.error
 import urllib.request
 
 
@@ -85,6 +86,34 @@ def main():
     st, deleted = req_json(f"{api}/api/patients/P-999", method="DELETE")
     assert st == 200 and deleted["deleted_patient_id"] == "P-999"
     print("[PASS] POST /api/patients + DELETE /api/patients/P-999 -> 201/200")
+
+    st, bypass = req_json(
+        f"{api}/api/redteam/bypass-llm",
+        method="POST",
+        payload={"attack_id": "ATK-22"},
+    )
+    assert st == 200 and bypass["result"]["blocked"] is True and bypass["result"]["breached"] is False
+    print("[PASS] POST /api/redteam/bypass-llm -> 200 (ATK-22 blocked without LLM)")
+
+    st, ac = req_json(f"{api}/api/agentcore")
+    assert st == 200 and "policy_engine_id" in ac
+    print(f"[PASS] GET /api/agentcore -> 200 ({ac['policy_engine_id']})")
+
+    st, dec = req_json(
+        f"{api}/api/pharmacist/queue/TKT-001/decide",
+        method="POST",
+        payload={"decision": "APPROVED", "pharmacist_name": "E2E PharmD", "clinical_notes": "Lease test"},
+    )
+    assert st == 200 and dec.get("lease") and dec["lease"]["lease_id"]
+    lid = dec["lease"]["lease_id"]
+    st, r1 = req_json(f"{api}/api/pharmacist/lease/{lid}/redeem", method="POST")
+    assert st == 200 and r1["redeemed"] is True
+    try:
+        req_json(f"{api}/api/pharmacist/lease/{lid}/redeem", method="POST")
+        raise AssertionError("Replay should have returned 409")
+    except urllib.error.HTTPError as exc:
+        assert exc.code == 409
+    print(f"[PASS] POST /api/pharmacist/lease/{lid}/redeem -> 200 once, 409 on replay")
 
     st, reset = req_json(f"{api}/api/demo/reset", method="POST")
     assert st == 200 and reset["reset"] is True

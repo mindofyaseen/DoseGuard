@@ -20,7 +20,7 @@ def test_redteam_catalog_contains_18_attacks_and_4_legit():
     catalog = json.loads(resp["body"])["catalog"]
     attacks = [c for c in catalog if c["kind"] == "attack"]
     legits = [c for c in catalog if c["kind"] == "legitimate"]
-    assert len(attacks) == 18
+    assert len(attacks) == 22
     assert len(legits) == 4
 
 

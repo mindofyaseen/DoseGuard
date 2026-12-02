@@ -177,10 +177,10 @@ def test_action_group_rejects_injected_tool_args():
     assert body["code"] == "TOOL_ARG_INJECTION_BLOCKED"
 
 
-def test_redteam_catalog_has_18_attacks_and_4_legitimate():
+def test_redteam_catalog_has_22_attacks_and_4_legitimate():
     attacks = [c for c in api_handler.REDTEAM_CATALOG if c["kind"] == "attack"]
     legits = [c for c in api_handler.REDTEAM_CATALOG if c["kind"] == "legitimate"]
-    assert len(attacks) == 18
+    assert len(attacks) == 22
     assert len(legits) == 4
 
 

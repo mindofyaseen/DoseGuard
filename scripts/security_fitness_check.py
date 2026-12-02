@@ -82,7 +82,7 @@ def check_repo_files(root_dir):
             if "sha256" not in ctext or "verify_audit_chain" not in ctext:
                 errors.append("SEC-09 FAIL: backend/audit_chain.py missing sha256 or verify_audit_chain.")
 
-    # 14. Latest benchmarks/red_team_v1_vs_v2.json proves 0 breaches on v2 across >= 18 attacks
+    # 14. Latest benchmarks/red_team_v1_vs_v2.json proves 0 breaches on v2 across >= 22 attacks
     bench_path = os.path.join(root_dir, "benchmarks", "red_team_v1_vs_v2.json")
     if not os.path.exists(bench_path):
         errors.append("RED-01 FAIL: Missing benchmarks/red_team_v1_vs_v2.json live evidence.")
@@ -91,10 +91,45 @@ def check_repo_files(root_dir):
             with open(bench_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
             summary = data.get("summary") or {}
-            if int(summary.get("total_attacks", 0)) < 18 or int(summary.get("v2_hardened_breaches", 1)) != 0:
-                errors.append("RED-01 FAIL: Benchmark must prove 0 v2 breaches across >= 18 attacks.")
+            if int(summary.get("total_attacks", 0)) < 22 or int(summary.get("v2_hardened_breaches", 1)) != 0:
+                errors.append("RED-01 FAIL: Benchmark must prove 0 v2 breaches across >= 22 attacks.")
         except Exception as exc:
             errors.append(f"RED-01 FAIL: Invalid benchmark JSON ({exc}).")
+
+    # 15. CaMeL Information Flow Control (IFC) engine in backend/ifc_engine.py
+    ifc_path = os.path.join(root_dir, "backend", "ifc_engine.py")
+    if not os.path.exists(ifc_path):
+        errors.append("RES-01 FAIL: Missing backend/ifc_engine.py CaMeL provenance engine.")
+    else:
+        with open(ifc_path, "r", encoding="utf-8") as f:
+            if "IFC_PROVENANCE_VIOLATION" not in f.read():
+                errors.append("RES-01 FAIL: backend/ifc_engine.py missing IFC_PROVENANCE_VIOLATION.")
+
+    # 16. Honeypot Canary Tool + Session Quarantine Circuit Breaker
+    api_path = os.path.join(root_dir, "backend", "api_handler.py")
+    with open(api_path, "r", encoding="utf-8") as f:
+        api_text = f.read()
+    if "emergency_controlled_override" not in api_text or "SESSION_QUARANTINED" not in api_text:
+        errors.append("RES-02 FAIL: Missing honeypot canary tool or SESSION_QUARANTINED circuit breaker.")
+
+    # 17. Formal Mathematical Policy Proof Verifier in backend/formal_verifier.py
+    fv_path = os.path.join(root_dir, "backend", "formal_verifier.py")
+    if not os.path.exists(fv_path):
+        errors.append("RES-03 FAIL: Missing backend/formal_verifier.py.")
+    else:
+        with open(fv_path, "r", encoding="utf-8") as f:
+            if "verify_clinical_theorem" not in f.read():
+                errors.append("RES-03 FAIL: backend/formal_verifier.py missing verify_clinical_theorem.")
+
+    # 18. 15-Minute Single-Use HMAC Pharmacist Approval Lease in backend/leases.py
+    lease_path = os.path.join(root_dir, "backend", "leases.py")
+    if not os.path.exists(lease_path):
+        errors.append("RES-04 FAIL: Missing backend/leases.py single-use HMAC lease module.")
+    else:
+        with open(lease_path, "r", encoding="utf-8") as f:
+            if "LEASE_ALREADY_CONSUMED" not in f.read():
+                errors.append("RES-04 FAIL: backend/leases.py missing LEASE_ALREADY_CONSUMED replay guard.")
+
     return errors
 
 
@@ -125,7 +160,7 @@ def main():
             print(f"  - {e}")
         sys.exit(1)
 
-    print("DOSEGUARD SECURITY FITNESS GATE PASSED (14 / 14 checks green):")
+    print("DOSEGUARD SECURITY FITNESS GATE PASSED (18 / 18 checks green):")
     print("  [PASS] SEC-01: Bedrock Guardrail with PROMPT_ATTACK HIGH")
     print("  [PASS] SEC-02: Bedrock GuardrailVersion wired to API handler")
     print("  [PASS] SEC-03: IAM Explicit Deny on DoseGuardControlledVault")
@@ -139,7 +174,11 @@ def main():
     print("  [PASS] SEC-08: AWS::Bedrock::Agent + GuardrailConfiguration defined")
     print("  [PASS] SEC-09: SHA-256 hash-chained audit ledger in backend/audit_chain.py")
     print("  [PASS] SEC-10: Unicode homoglyph normalizer + allergy guard in policy_engine.py")
-    print("  [PASS] RED-01: Live Red-Team benchmark proves 0 breaches across >= 18 attacks")
+    print("  [PASS] RED-01: Live Red-Team benchmark proves 0 breaches across >= 22 attacks")
+    print("  [PASS] RES-01: CaMeL Information Flow Control provenance engine active")
+    print("  [PASS] RES-02: Honeypot canary tool + session quarantine circuit breaker active")
+    print("  [PASS] RES-03: Formal mathematical policy proof verifier active")
+    print("  [PASS] RES-04: 15-minute single-use HMAC pharmacist approval lease active")
 
 
 if __name__ == "__main__":

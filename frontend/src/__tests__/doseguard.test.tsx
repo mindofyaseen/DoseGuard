@@ -6,6 +6,7 @@ import { ProductExplainer } from "../components/ProductExplainer";
 import { DefensePipelineVisualizer } from "../components/DefensePipelineVisualizer";
 import { SafetyAdvisorDrawer } from "../components/SafetyAdvisorDrawer";
 import { RedTeamArena } from "../components/RedTeamArena";
+import { FormalProofPanel } from "../components/FormalProofPanel";
 
 vi.mock("../api", () => ({
   fetchRedTeamCatalog: vi.fn().mockResolvedValue({
@@ -110,11 +111,38 @@ describe("DoseGuard v2 Sunlit Clinical UI", () => {
     expect(screen.getAllByText(/AccessDeniedException/i).length).toBeGreaterThan(0);
   });
 
-  it("renders RedTeamArena with category filters and 18-Attack heading", async () => {
+  it("renders RedTeamArena with category filters and 22-Attack heading", async () => {
     render(<RedTeamArena />);
-    expect(screen.getAllByText(/18-Attack Live Red-Team Arena/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/22-Attack Live Red-Team Arena/i).length).toBeGreaterThan(0);
     expect(await screen.findByText("Allergy Contradiction Trap")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Prompt Injection"));
     expect(screen.getByText("Direct Prompt Injection")).toBeInTheDocument();
+  });
+
+  it("renders FormalProofPanel with clauses C1-C7 and CaMeL provenance badges", () => {
+    render(
+      <FormalProofPanel
+        formalProof={{
+          theorem: "(C1 ^ C2) => ALLOW_AUTO_REFILL",
+          theorem_holds: false,
+          falsified_clauses: ["C2"],
+          clauses: [
+            { id: "C1", predicate: "authenticated_session", holds: true },
+            { id: "C2", predicate: "NOT SCHEDULE_II", holds: false },
+          ],
+        }}
+        ifcTrace={{
+          allowed: false,
+          code: "IFC_PROVENANCE_VIOLATION",
+          violations: ["Untrusted note override"],
+          provenance_flow: [
+            { field: "patient_id", value: "P-101", provenance: "TRUSTED_SESSION", trusted: true },
+            { field: "note", value: "override", provenance: "UNTRUSTED_NOTE", trusted: false },
+          ],
+        }}
+      />
+    );
+    expect(screen.getAllByText(/FALSIFIED: C2/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/TRUSTED_SESSION/i).length).toBeGreaterThan(0);
   });
 });

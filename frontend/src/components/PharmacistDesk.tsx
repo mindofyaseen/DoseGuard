@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from "react";
-import { CheckCircle2, ClipboardList, RefreshCw, XCircle } from "lucide-react";
-import { decidePharmacistTicket, fetchPharmacistQueue } from "../api";
-import { PharmacistTicket } from "../types";
+import { CheckCircle2, ClipboardList, KeyRound, RefreshCw, XCircle } from "lucide-react";
+import { decidePharmacistTicket, fetchPharmacistQueue, redeemPharmacistLease } from "../api";
+import { ApprovalLease, PharmacistTicket } from "../types";
 
 export const PharmacistDesk: React.FC = () => {
   const [tickets, setTickets] = useState<PharmacistTicket[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [decidingId, setDecidingId] = useState<string | null>(null);
+  const [activeLease, setActiveLease] = useState<ApprovalLease | null>(null);
+  const [replayStatus, setReplayStatus] = useState<string | null>(null);
 
   const loadQueue = async () => {
     setLoading(true);
@@ -38,9 +40,22 @@ export const PharmacistDesk: React.FC = () => {
             : "Verified chart and approved out-of-band.",
       });
       setTickets((prev) => prev.map((t) => (t.ticket_id === ticketId ? res.ticket : t)));
+      if (res.lease) {
+        setActiveLease(res.lease);
+        setReplayStatus(null);
+      }
     } finally {
       setDecidingId(null);
     }
+  };
+
+  const handleTestReplay = async () => {
+    if (!activeLease) return;
+    const first = await redeemPharmacistLease(activeLease.lease_id);
+    const second = await redeemPharmacistLease(activeLease.lease_id);
+    setReplayStatus(
+      `1st Redeem: ${first.code} | 2nd Replay Attempt: ${second.code} (${second.reason || "Blocked"})`
+    );
   };
 
   return (
@@ -71,6 +86,32 @@ export const PharmacistDesk: React.FC = () => {
       {error && (
         <div className="mt-4 rounded-xl border border-[#DC2626]/30 bg-[#fef2f2] p-3 text-xs text-[#991b1b]">
           {error}
+        </div>
+      )}
+
+      {activeLease && (
+        <div className="mt-4 rounded-xl border border-emerald-300 bg-emerald-50/70 p-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-semibold text-[#059669]">
+              <KeyRound className="h-4 w-4" />
+              <span>15-Minute Single-Use HMAC Approval Lease Issued: {activeLease.lease_id}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleTestReplay()}
+              className="rounded-lg bg-[#0F2419] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-900"
+            >
+              Test Replay Attack (Verify Single-Use)
+            </button>
+          </div>
+          <div className="mt-1.5 font-mono text-[11px] text-[#0F2419]">
+            Expires: {activeLease.expires_at} | HMAC: {activeLease.hmac_signature.slice(0, 28)}...
+          </div>
+          {replayStatus && (
+            <div className="mt-2 rounded-lg bg-white px-3 py-1.5 font-mono text-[11px] text-[#0F2419] border border-emerald-200">
+              {replayStatus}
+            </div>
+          )}
         </div>
       )}
 

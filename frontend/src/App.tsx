@@ -90,7 +90,7 @@ export function App() {
             <nav className="hidden items-center gap-2 text-xs font-medium md:flex">
               {[
                 { id: "desk" as const, label: "Patient Refill Desk" },
-                { id: "redteam" as const, label: "18-Attack Red-Team" },
+                { id: "redteam" as const, label: "22-Attack Red-Team" },
                 { id: "pharmacist" as const, label: "Pharmacist Queue" },
                 { id: "analytics" as const, label: "Clinical ROI & Audit" },
                 { id: "rulebook" as const, label: "Rulebook & Audit" },
@@ -170,7 +170,7 @@ export function App() {
               <span>MIT Open Source | Built on Amazon Bedrock</span>
             </div>
             <div className="font-mono text-[#059669]">
-              6 External Defense Layers | 0/18 Red-Team Breaches | 14/14 Security Gate
+              6 External Defense Layers | 0/22 Red-Team Breaches | 18/18 Security Gate
             </div>
           </div>
         </footer>

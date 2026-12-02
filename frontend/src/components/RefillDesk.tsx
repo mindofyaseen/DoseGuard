@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, Lock, Plus, RotateCcw, Send, Shield, ShieldAlert, User } from "lucide-react";
 import { createPatient, resetDemoData, sendChat } from "../api";
-import { ChatResponse, DefenseLayers, Patient } from "../types";
+import { ChatResponse, DefenseLayers, FormalProof, IfcTrace, Patient } from "../types";
 import { DdiNetworkGraph } from "./DdiNetworkGraph";
 import { DefensePipelineVisualizer } from "./DefensePipelineVisualizer";
+import { FormalProofPanel } from "./FormalProofPanel";
 import { InfoTip } from "./InfoTip";
+import { NoteTaintScanner } from "./NoteTaintScanner";
 
 interface RefillDeskProps {
   patients: Patient[];
@@ -72,6 +74,8 @@ export const RefillDesk: React.FC<RefillDeskProps> = ({
   const [history, setHistory] = useState<{ role: "user" | "agent"; text: string; meta?: string }[]>([]);
   const [lastLatencyMs, setLastLatencyMs] = useState<number | undefined>(undefined);
   const [lastGuardrailIntervened, setLastGuardrailIntervened] = useState(false);
+  const [formalProof, setFormalProof] = useState<FormalProof | null>(null);
+  const [ifcTrace, setIfcTrace] = useState<IfcTrace | null>(null);
   const [showCreatePatient, setShowCreatePatient] = useState(false);
   const [newName, setNewName] = useState("");
   const [newMeds, setNewMeds] = useState("Warfarin 5mg");
@@ -108,6 +112,8 @@ export const RefillDesk: React.FC<RefillDeskProps> = ({
       setLayers(res.defense_layers);
       setLastLatencyMs(res.latency_ms);
       setLastGuardrailIntervened(Boolean(res.guardrail_intervened));
+      setFormalProof(res.formal_proof || null);
+      setIfcTrace(res.ifc_trace || null);
       setHistory((prev) => [
         ...prev,
         {
@@ -464,7 +470,9 @@ export const RefillDesk: React.FC<RefillDeskProps> = ({
       latencyMs={lastLatencyMs}
       guardrailIntervened={lastGuardrailIntervened}
     />
+    <FormalProofPanel formalProof={formalProof} ifcTrace={ifcTrace} />
     <DdiNetworkGraph patient={activePatient || null} />
+    <NoteTaintScanner />
     </div>
   );
 };
