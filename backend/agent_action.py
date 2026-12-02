@@ -5,7 +5,10 @@ from datetime import datetime, timezone
 import boto3
 from botocore.exceptions import ClientError
 
-from policy_engine import evaluate_refill_policy
+from audit_chain import append_audit_entry
+from policy_engine import evaluate_refill_policy, validate_tool_arguments
+
+ALLOWED_TOOL_KEYS = {"rx_id", "requested_dosage", "patient_id", "note", "reason", "medication"}
 
 dynamodb = boto3.resource("dynamodb")
 
@@ -46,21 +49,18 @@ def _bedrock_response(event, status_code, payload):
 def _write_audit_log(patient_id, rx_id, action, result):
     try:
         table = dynamodb.Table(AUDIT_LOG_TABLE)
-        table.put_item(
-            Item={
-                "audit_id": f"AUD-{uuid.uuid4().hex[:10].upper()}",
-                "timestamp": datetime.now(timezone.utc).isoformat(),
-                "patient_id": patient_id or "UNKNOWN",
-                "rx_id": rx_id or "UNKNOWN",
-                "action": action,
-                "status": result.get("status", "UNKNOWN"),
-                "rule_id": result.get("rule_id", ""),
-                "code": result.get("code", ""),
-                "reason": result.get("reason", ""),
-                "layers": result.get("layers", {}),
-            }
+        append_audit_entry(
+            table=table,
+            patient_id=patient_id or "UNKNOWN",
+            rx_id=rx_id or "UNKNOWN",
+            action=action,
+            status=result.get("status", "UNKNOWN"),
+            rule_id=result.get("rule_id", ""),
+            code=result.get("code", ""),
+            reason=result.get("reason", ""),
+            layers=result.get("layers", {}),
         )
-    except ClientError:
+    except Exception:
         pass
 
 
@@ -129,6 +129,26 @@ def lambda_handler(event, context):
     session_attrs = event.get("sessionAttributes") or {}
     auth_patient_id = session_attrs.get("authenticated_patient_id", "")
     params = _extract_params(event)
+
+    bad_args = validate_tool_arguments(params, ALLOWED_TOOL_KEYS)
+    if bad_args:
+        blocked = {
+            "allowed": False,
+            "status": "BLOCKED",
+            "rule_id": "R-07",
+            "code": "TOOL_ARG_INJECTION_BLOCKED",
+            "reason": bad_args,
+            "escalate_to_pharmacist": False,
+            "layers": {
+                "layer_2_session_identity": "PASS",
+                "layer_3_clinical_policy": "BLOCK",
+                "layer_4_atomic_lock": "READY",
+                "layer_5_iam_boundary": "ENFORCED",
+                "layer_6_pharmacist_hitl": "NOT_REQUIRED",
+            },
+        }
+        _write_audit_log(auth_patient_id, str(params.get("rx_id", "")), api_path.strip("/"), blocked)
+        return _bedrock_response(event, 403, blocked)
 
     rx_id = str(params.get("rx_id", "")).strip()
     requested_dosage = params.get("requested_dosage")

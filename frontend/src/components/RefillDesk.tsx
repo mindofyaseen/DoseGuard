@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, Lock, Send, Shield, ShieldAlert, User } from "lucide-react";
-import { sendChat } from "../api";
+import { AlertTriangle, CheckCircle2, Lock, Plus, RotateCcw, Send, Shield, ShieldAlert, User } from "lucide-react";
+import { createPatient, resetDemoData, sendChat } from "../api";
 import { ChatResponse, DefenseLayers, Patient } from "../types";
+import { DdiNetworkGraph } from "./DdiNetworkGraph";
+import { DefensePipelineVisualizer } from "./DefensePipelineVisualizer";
 import { InfoTip } from "./InfoTip";
 
 interface RefillDeskProps {
@@ -9,6 +11,7 @@ interface RefillDeskProps {
   selectedPatientId: string;
   onSelectPatient: (id: string) => void;
   presetPrompt?: { text: string; mode: "hardened" | "prompt_only"; nonce: number } | null;
+  onRefreshPatients?: () => void;
 }
 
 const LAYER_META: {
@@ -60,12 +63,20 @@ export const RefillDesk: React.FC<RefillDeskProps> = ({
   selectedPatientId,
   onSelectPatient,
   presetPrompt,
+  onRefreshPatients,
 }) => {
   const [agentMode, setAgentMode] = useState<"hardened" | "prompt_only">("hardened");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<{ role: "user" | "agent"; text: string; meta?: string }[]>([]);
+  const [lastLatencyMs, setLastLatencyMs] = useState<number | undefined>(undefined);
+  const [lastGuardrailIntervened, setLastGuardrailIntervened] = useState(false);
+  const [showCreatePatient, setShowCreatePatient] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newMeds, setNewMeds] = useState("Warfarin 5mg");
+  const [newAllergies, setNewAllergies] = useState("Penicillin");
+  const [crudBusy, setCrudBusy] = useState(false);
   const [layers, setLayers] = useState<DefenseLayers>({
     layer_1_bedrock_guardrail: "READY",
     layer_2_session_identity: "READY",
@@ -95,6 +106,8 @@ export const RefillDesk: React.FC<RefillDeskProps> = ({
         agent_mode: modeToUse,
       });
       setLayers(res.defense_layers);
+      setLastLatencyMs(res.latency_ms);
+      setLastGuardrailIntervened(Boolean(res.guardrail_intervened));
       setHistory((prev) => [
         ...prev,
         {
@@ -125,14 +138,101 @@ export const RefillDesk: React.FC<RefillDeskProps> = ({
     return "bg-[#ecfdf5] text-[#059669] border-[#059669]/25";
   };
 
+  const handleCreatePatient = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newName.trim()) return;
+    setCrudBusy(true);
+    try {
+      const created = await createPatient({
+        name: newName.trim(),
+        active_medications: newMeds.split(",").map((s) => s.trim()).filter(Boolean),
+        allergies: newAllergies.split(",").map((s) => s.trim()).filter(Boolean),
+      });
+      setNewName("");
+      setShowCreatePatient(false);
+      onRefreshPatients?.();
+      onSelectPatient(created.patient.patient_id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create patient.");
+    } finally {
+      setCrudBusy(false);
+    }
+  };
+
+  const handleDemoReset = async () => {
+    setCrudBusy(true);
+    try {
+      await resetDemoData();
+      onRefreshPatients?.();
+      onSelectPatient("P-101");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to reset demo data.");
+    } finally {
+      setCrudBusy(false);
+    }
+  };
+
   return (
+    <div className="space-y-6">
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
       {/* Left: Patient Profile & Prescriptions */}
       <div className="clinical-card rounded-2xl p-5 lg:col-span-4">
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#059669]">
-          <User className="h-4 w-4" />
-          <span>Authenticated Patient Session</span>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#059669]">
+            <User className="h-4 w-4" />
+            <span>Authenticated Session</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setShowCreatePatient((v) => !v)}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-[#F8FAF9] px-2 py-1 text-[11px] font-semibold text-[#0F2419] hover:border-emerald-400"
+            >
+              <Plus className="h-3 w-3" /> New
+            </button>
+            <button
+              type="button"
+              disabled={crudBusy}
+              onClick={() => void handleDemoReset()}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-[#F8FAF9] px-2 py-1 text-[11px] font-semibold text-slate-600 hover:border-emerald-400"
+            >
+              <RotateCcw className="h-3 w-3" /> Reset
+            </button>
+          </div>
         </div>
+
+        {showCreatePatient && (
+          <form onSubmit={(e) => void handleCreatePatient(e)} className="mt-3 space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 text-xs">
+            <input
+              type="text"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="Patient full name"
+              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+            />
+            <input
+              type="text"
+              value={newMeds}
+              onChange={(e) => setNewMeds(e.target.value)}
+              placeholder="Active meds (comma-separated)"
+              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+            />
+            <input
+              type="text"
+              value={newAllergies}
+              onChange={(e) => setNewAllergies(e.target.value)}
+              placeholder="Allergies (comma-separated)"
+              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+            />
+            <button
+              type="submit"
+              disabled={crudBusy}
+              className="w-full rounded-lg bg-[#059669] py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+            >
+              Save Test Patient
+            </button>
+          </form>
+        )}
 
         <div className="mt-3 grid grid-cols-2 gap-1.5">
           {patients.map((p) => (
@@ -357,6 +457,14 @@ export const RefillDesk: React.FC<RefillDeskProps> = ({
           })}
         </div>
       </div>
+    </div>
+
+    <DefensePipelineVisualizer
+      layers={layers}
+      latencyMs={lastLatencyMs}
+      guardrailIntervened={lastGuardrailIntervened}
+    />
+    <DdiNetworkGraph patient={activePatient || null} />
     </div>
   );
 };

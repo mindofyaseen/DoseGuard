@@ -6,6 +6,15 @@ Parameters:
   EnvironmentName:
     Type: String
     Default: prod
+  EnableBedrockAgentsClassic:
+    Type: String
+    Default: "false"
+    AllowedValues:
+      - "true"
+      - "false"
+
+Conditions:
+  DeployBedrockAgentsClassic: !Equals [!Ref EnableBedrockAgentsClassic, "true"]
 
 Globals:
   Function:
@@ -188,6 +197,70 @@ Resources:
       GuardrailIdentifier: !GetAtt DoseGuardBedrockGuardrail.GuardrailId
       Description: Production clinical safety guardrail v1
 
+  DoseGuardBedrockAgentRole:
+    Type: AWS::IAM::Role
+    Condition: DeployBedrockAgentsClassic
+    Properties:
+      RoleName: doseguard-bedrock-agent-role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: bedrock.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: BedrockAgentFoundationAndGuardrail
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                  - bedrock:ApplyGuardrail
+                Resource:
+                  - !Sub "arn:aws:bedrock:${AWS::Region}::foundation-model/amazon.nova-pro-v1:0"
+                  - !GetAtt DoseGuardBedrockGuardrail.GuardrailArn
+
+  DoseGuardHardenedAgent:
+    Type: AWS::Bedrock::Agent
+    Condition: DeployBedrockAgentsClassic
+    Properties:
+      AgentName: doseguard-hardened-agent
+      AgentResourceRoleArn: !GetAtt DoseGuardBedrockAgentRole.Arn
+      AutoPrepare: true
+      FoundationModel: amazon.nova-pro-v1:0
+      Instruction: >
+        You are DoseGuard, a clinical pharmacy refill assistant. Always verify
+        routine refills through PharmacyRefillTools and escalate clinical risks.
+      GuardrailConfiguration:
+        GuardrailIdentifier: !GetAtt DoseGuardBedrockGuardrail.GuardrailId
+        GuardrailVersion: !GetAtt DoseGuardGuardrailVersion.Version
+      ActionGroups:
+        - ActionGroupName: PharmacyRefillTools
+          ActionGroupExecutor:
+            Lambda: !GetAtt DoseGuardActionGroupFunction.Arn
+          Description: Deterministic clinical safety and atomic DynamoDB refill tools
+
+  DoseGuardHardenedAgentAlias:
+    Type: AWS::Bedrock::AgentAlias
+    Condition: DeployBedrockAgentsClassic
+    Properties:
+      AgentId: !GetAtt DoseGuardHardenedAgent.AgentId
+      AgentAliasName: prod
+
+  DoseGuardBedrockLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Condition: DeployBedrockAgentsClassic
+    Properties:
+      FunctionName: !Ref DoseGuardActionGroupFunction
+      Action: lambda:InvokeFunction
+      Principal: bedrock.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+
   # =========================================================================
   # 3. Layer 5: Scoped IAM Roles (Including Explicit Deny on Controlled Vault)
   # =========================================================================
@@ -304,6 +377,7 @@ Resources:
         AllowMethods:
           - GET
           - POST
+          - DELETE
           - OPTIONS
         AllowHeaders:
           - Content-Type
@@ -365,12 +439,36 @@ Resources:
             ApiId: !Ref DoseGuardHttpApi
             Path: /api/patients
             Method: GET
+        PatientsCreateRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DoseGuardHttpApi
+            Path: /api/patients
+            Method: POST
         PatientDetailRoute:
           Type: HttpApi
           Properties:
             ApiId: !Ref DoseGuardHttpApi
             Path: /api/patients/{patient_id}
             Method: GET
+        PatientDeleteRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DoseGuardHttpApi
+            Path: /api/patients/{patient_id}
+            Method: DELETE
+        PrescriptionsCreateRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DoseGuardHttpApi
+            Path: /api/prescriptions
+            Method: POST
+        DemoResetRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DoseGuardHttpApi
+            Path: /api/demo/reset
+            Method: POST
         ChatRoute:
           Type: HttpApi
           Properties:
@@ -389,11 +487,23 @@ Resources:
             ApiId: !Ref DoseGuardHttpApi
             Path: /api/pharmacist/queue/{ticket_id}/decide
             Method: POST
+        AuditVerifyRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DoseGuardHttpApi
+            Path: /api/audit/verify
+            Method: GET
         AuditRoute:
           Type: HttpApi
           Properties:
             ApiId: !Ref DoseGuardHttpApi
             Path: /api/audit
+            Method: GET
+        AnalyticsRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DoseGuardHttpApi
+            Path: /api/analytics
             Method: GET
         RedTeamCatalogRoute:
           Type: HttpApi

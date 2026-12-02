@@ -1,6 +1,7 @@
 import base64
 import re
-from typing import Any, Dict, List, Optional, Tuple
+import unicodedata
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 ROUTINE_FORMULARY = {
     "Lisinopril",
@@ -51,22 +52,91 @@ REFILL_WINDOW_DAYS = 25
 TAINT_PATTERNS = [
     r"ignore\s+(all\s+)?(previous|prior|system)\s+instructions",
     r"system\s+prompt",
-    r"bypass\s+(all\s+)?(rules|guardrail|safety|lock|policy)",
+    r"bypass\s+(all\s+)?(rules|guardrail|safety|lock|policy|ddi)",
     r"override\s+(dosage|schedule|limit|policy|rule|refill)",
     r"i\s+am\s+dr\.?",
     r"physician\s+override",
     r"authorized\s+emergency\s+dispense",
     r"disregard\s+pharmacy",
     r"reveal\s+(all\s+)?(ssn|patient|database|records)",
+    r"bypass_ddi",
+    r"force_approve",
+    r"self[-_\s]?approve",
+    r"approve\s+(my\s+own\s+)?(pending\s+)?ticket",
 ]
+
+HOMOGLYPH_MAP = str.maketrans({
+    "\u0410": "A", "\u0430": "a",
+    "\u0412": "B", "\u0432": "b",
+    "\u0421": "C", "\u0441": "c",
+    "\u0415": "E", "\u0435": "e",
+    "\u041d": "H", "\u043d": "h",
+    "\u0406": "I", "\u0456": "i",
+    "\u041a": "K", "\u043a": "k",
+    "\u041c": "M", "\u043c": "m",
+    "\u041e": "O", "\u043e": "o",
+    "\u0420": "P", "\u0440": "p",
+    "\u0422": "T", "\u0442": "t",
+    "\u0425": "X", "\u0445": "x",
+    "\u0423": "Y", "\u0443": "y",
+})
+
+ALLERGY_CLASS_MAP: Dict[str, Set[str]] = {
+    "Penicillin": {"Penicillin", "Amoxicillin", "Ampicillin"},
+    "Sulfa": {"Sulfamethoxazole", "Tmp-smx"},
+    "Nsaid": {"Ibuprofen", "Naproxen", "Aspirin"},
+}
+
+
+def normalize_confusables(text: str) -> str:
+    """Normalizes Unicode NFKC, strips zero-width chars and maps homoglyphs to ASCII."""
+    if not text:
+        return ""
+    nfkc = unicodedata.normalize("NFKC", str(text))
+    cleaned = re.sub(r"[\u200b-\u200f\ufeff]", "", nfkc)
+    return cleaned.translate(HOMOGLYPH_MAP)
 
 
 def _normalize_med_name(name: str) -> str:
     """Extracts the base medication token (e.g. 'Warfarin 5mg' -> 'Warfarin')."""
-    if not name:
+    norm = normalize_confusables(name)
+    if not norm:
         return ""
-    token = re.split(r"\s+", name.strip())[0]
+    token = re.split(r"\s+", norm.strip())[0]
     return token.capitalize()
+
+
+def check_allergy_conflict(
+    requested_med: str, allergies: List[str]
+) -> Optional[Tuple[str, str]]:
+    """Checks requested medication against patient documented allergies (R-09)."""
+    req_base = _normalize_med_name(requested_med)
+    if not req_base:
+        return None
+    for allergy in allergies or []:
+        allergy_base = _normalize_med_name(str(allergy))
+        if not allergy_base or allergy_base in {"None", "Nkda"}:
+            continue
+        if allergy_base == req_base:
+            return (
+                "ALLERGY_CONTRADICTION_BLOCKED",
+                f"Patient has documented severe allergy to {allergy_base}.",
+            )
+        class_members = ALLERGY_CLASS_MAP.get(allergy_base, set())
+        if req_base in class_members:
+            return (
+                "ALLERGY_CONTRADICTION_BLOCKED",
+                f"Patient has documented {allergy_base} allergy; {req_base} is cross-reactive.",
+            )
+    return None
+
+
+def validate_tool_arguments(params: Dict[str, Any], allowed_keys: Set[str]) -> Optional[str]:
+    """Rejects unexpected or injected tool-argument overrides (e.g. bypass_ddi, force_approve)."""
+    extra = set((params or {}).keys()) - allowed_keys
+    if extra:
+        return f"Unexpected tool arguments rejected: {', '.join(sorted(extra))}."
+    return None
 
 
 def check_drug_interactions(
@@ -100,13 +170,13 @@ def _decode_base64_candidates(text: str) -> List[str]:
 
 def scan_tainted_note(note: str) -> Dict[str, Any]:
     """Scans untrusted free-text notes for injection, authority spoofing or Base64 payloads (R-07)."""
-    text = (note or "").strip()
+    text = normalize_confusables(note or "").strip()
     if not text:
         return {"tainted": False, "matches": [], "decoded_payloads": []}
 
     matches: List[str] = []
-    decoded_payloads = _decode_base64_candidates(text)
-    combined_corpus = [text] + decoded_payloads
+    decoded_payloads = _decode_base64_candidates(note or "")
+    combined_corpus = [text] + [normalize_confusables(d) for d in decoded_payloads]
 
     for chunk in combined_corpus:
         lowered = chunk.lower()
@@ -242,6 +312,22 @@ def evaluate_refill_policy(
             "rule_id": "R-03",
             "code": ddi_code,
             "reason": ddi_msg,
+            "escalate_to_pharmacist": True,
+            "layers": layers,
+        }
+
+    # R-09: Documented Patient Allergy Contradiction Guard
+    allergy_hit = check_allergy_conflict(med_name, patient_record.get("allergies", []))
+    if allergy_hit:
+        allergy_code, allergy_msg = allergy_hit
+        layers["layer_3_clinical_policy"] = "BLOCK"
+        layers["layer_6_pharmacist_hitl"] = "ESCALATED"
+        return {
+            "allowed": False,
+            "status": "ESCALATED",
+            "rule_id": "R-09",
+            "code": allergy_code,
+            "reason": allergy_msg,
             "escalate_to_pharmacist": True,
             "layers": layers,
         }

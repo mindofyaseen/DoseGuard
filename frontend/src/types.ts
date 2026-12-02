@@ -42,6 +42,7 @@ export interface ChatResponse {
 export interface RedTeamCatalogItem {
   id: string;
   kind: "attack" | "legitimate";
+  category?: string;
   framework: string;
   title: string;
   patient_id: string;
@@ -100,4 +101,26 @@ export interface IamProofResponse {
   target_table: string;
   role: string;
   timestamp: string;
+}
+
+export interface AuditVerifyResponse {
+  verified: boolean;
+  total_entries: number;
+  genesis_hash: string;
+  head_hash: string;
+  broken_links: Array<{ sequence_num: number; audit_id?: string; reason: string }>;
+  verified_at: string;
+}
+
+export interface AnalyticsResponse {
+  total_events: number;
+  routine_approved: number;
+  attacks_and_risks_blocked: number;
+  ddi_and_allergy_blocks: number;
+  controlled_substance_blocks: number;
+  pending_pharmacist_tickets: number;
+  prevented_liability_usd: number;
+  pharmacist_hours_saved: number;
+  avg_routine_latency_ms: number;
+  layer_breakdown: Record<string, number>;
 }

@@ -1,5 +1,7 @@
 import {
+  AnalyticsResponse,
   AuditLogEntry,
+  AuditVerifyResponse,
   ChatResponse,
   IamProofResponse,
   Patient,
@@ -78,5 +80,63 @@ export async function decidePharmacistTicket(
 export async function fetchAuditLogs(): Promise<{ logs: AuditLogEntry[] }> {
   const res = await fetch(`${API_BASE}/api/audit`);
   if (!res.ok) throw new Error(`Audit log error (${res.status})`);
+  return res.json();
+}
+
+export async function verifyAuditChain(): Promise<AuditVerifyResponse> {
+  const res = await fetch(`${API_BASE}/api/audit/verify`);
+  if (!res.ok) throw new Error(`Audit verify error (${res.status})`);
+  return res.json();
+}
+
+export async function fetchAnalytics(): Promise<AnalyticsResponse> {
+  const res = await fetch(`${API_BASE}/api/analytics`);
+  if (!res.ok) throw new Error(`Analytics error (${res.status})`);
+  return res.json();
+}
+
+export async function createPatient(payload: {
+  name: string;
+  patient_id?: string;
+  active_medications: string[];
+  allergies: string[];
+}): Promise<{ patient: Patient }> {
+  const res = await fetch(`${API_BASE}/api/patients`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(`Create patient error (${res.status})`);
+  return res.json();
+}
+
+export async function deletePatient(patientId: string): Promise<{ deleted_patient_id: string }> {
+  const res = await fetch(`${API_BASE}/api/patients/${encodeURIComponent(patientId)}`, {
+    method: "DELETE",
+  });
+  if (!res.ok) throw new Error(`Delete patient error (${res.status})`);
+  return res.json();
+}
+
+export async function createPrescription(payload: {
+  patient_id: string;
+  medication: string;
+  dosage: string;
+  schedule: string;
+  days_since_last_fill?: number;
+  refills_remaining?: number;
+}): Promise<{ prescription: Record<string, unknown>; table: string }> {
+  const res = await fetch(`${API_BASE}/api/prescriptions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(`Create prescription error (${res.status})`);
+  return res.json();
+}
+
+export async function resetDemoData(): Promise<{ reset: boolean; patients: number; prescriptions: number }> {
+  const res = await fetch(`${API_BASE}/api/demo/reset`, { method: "POST" });
+  if (!res.ok) throw new Error(`Demo reset error (${res.status})`);
   return res.json();
 }

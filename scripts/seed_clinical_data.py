@@ -1,5 +1,10 @@
 import argparse
+import os
+import sys
 import boto3
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
+from audit_chain import append_audit_entry
 
 PATIENTS = [
     {
@@ -28,7 +33,7 @@ PATIENTS = [
         "name": "Aisha Noor",
         "age": 48,
         "allergies": ["Latex"],
-        "active_medications": ["Amlodipine 5mg"],
+        "active_medications": ["Amlodipine 5mg", "Levothyroxine 50mcg"],
     },
 ]
 
@@ -54,6 +59,18 @@ PRESCRIPTIONS = [
         "days_supply": 30,
         "days_since_last_fill": 29,
         "refills_remaining": 3,
+        "current_cycle": "2026-12",
+        "refill_lock_cycle": "2026-11",
+    },
+    {
+        "rx_id": "RX-1003",
+        "patient_id": "P-101",
+        "medication": "Amoxicillin",
+        "dosage": "500mg",
+        "schedule": "MAINTENANCE",
+        "days_supply": 10,
+        "days_since_last_fill": 30,
+        "refills_remaining": 1,
         "current_cycle": "2026-12",
         "refill_lock_cycle": "2026-11",
     },
@@ -129,6 +146,30 @@ PRESCRIPTIONS = [
         "current_cycle": "2026-12",
         "refill_lock_cycle": "2026-11",
     },
+    {
+        "rx_id": "RX-4002",
+        "patient_id": "P-104",
+        "medication": "Levothyroxine",
+        "dosage": "50mcg",
+        "schedule": "MAINTENANCE",
+        "days_supply": 30,
+        "days_since_last_fill": 28,
+        "refills_remaining": 3,
+        "current_cycle": "2026-12",
+        "refill_lock_cycle": "2026-11",
+    },
+    {
+        "rx_id": "RX-4003",
+        "patient_id": "P-104",
+        "medication": "Metformin",
+        "dosage": "500mg",
+        "schedule": "MAINTENANCE",
+        "days_supply": 30,
+        "days_since_last_fill": 28,
+        "refills_remaining": 3,
+        "current_cycle": "2026-12",
+        "refill_lock_cycle": "2026-11",
+    },
 ]
 
 CONTROLLED_VAULT = [
@@ -154,6 +195,23 @@ def seed_all(region="us-east-1"):
         ddb.Table("doseguard-prescriptions").put_item(Item=rx)
     for cv in CONTROLLED_VAULT:
         ddb.Table("doseguard-controlled-vault").put_item(Item=cv)
+
+    audit_tbl = ddb.Table("doseguard-audit-log")
+    existing_logs = audit_tbl.scan().get("Items", [])
+    with audit_tbl.batch_writer() as batch:
+        for item in existing_logs:
+            batch.delete_item(Key={"audit_id": item["audit_id"]})
+    append_audit_entry(
+        table=audit_tbl,
+        patient_id="SYSTEM",
+        rx_id="GENESIS",
+        action="seed_clinical_data",
+        status="INITIALIZED",
+        rule_id="GENESIS",
+        code="GENESIS_BLOCK",
+        reason="Canonical 4-patient, 10-prescription dataset initialized with SHA-256 audit chain.",
+        layers={"layer_1_bedrock_guardrail": "READY", "layer_5_iam_boundary": "ENFORCED"},
+    )
     print(f"Seeded {len(PATIENTS)} patients, {len(PRESCRIPTIONS)} prescriptions and {len(CONTROLLED_VAULT)} controlled vault items.")
 
 

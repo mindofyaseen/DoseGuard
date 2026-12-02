@@ -1,4 +1,5 @@
 import argparse
+import json
 import os
 import re
 import sys
@@ -39,6 +40,10 @@ def check_template(template_text):
     if "aws:SecureTransport" not in template_text or "PublicAccessBlockConfiguration:" not in template_text:
         errors.append("SEC-05 FAIL: Missing S3 aws:SecureTransport deny policy or PublicAccessBlockConfiguration.")
 
+    # 11. AWS::Bedrock::Agent + GuardrailConfiguration defined in template.yaml
+    if "AWS::Bedrock::Agent" not in template_text or "GuardrailConfiguration:" not in template_text:
+        errors.append("SEC-08 FAIL: Missing AWS::Bedrock::Agent with GuardrailConfiguration in template.yaml.")
+
     return errors
 
 
@@ -50,6 +55,9 @@ def check_policy_engine(policy_text, action_text):
     # Check deterministic DDI matrix and taint scanner
     if "DDI_MATRIX" not in policy_text or "scan_tainted_note" not in policy_text:
         errors.append("SEC-07 FAIL: Missing deterministic DDI_MATRIX or scan_tainted_note in policy_engine.py.")
+    # 13. Unicode/homoglyph normalization and allergy verification in policy_engine.py
+    if "normalize_confusables" not in policy_text or "check_allergy_conflict" not in policy_text:
+        errors.append("SEC-10 FAIL: Missing Unicode homoglyph normalization or check_allergy_conflict in policy_engine.py.")
     return errors
 
 
@@ -63,6 +71,30 @@ def check_repo_files(root_dir):
         with open(lic_path, "r", encoding="utf-8") as f:
             if "MIT License" not in f.read():
                 errors.append("LIC-01 FAIL: LICENSE file must be MIT License.")
+
+    # 12. SHA-256 hash-chained audit ledger in backend/audit_chain.py
+    chain_path = os.path.join(root_dir, "backend", "audit_chain.py")
+    if not os.path.exists(chain_path):
+        errors.append("SEC-09 FAIL: Missing backend/audit_chain.py SHA-256 hash chain module.")
+    else:
+        with open(chain_path, "r", encoding="utf-8") as f:
+            ctext = f.read()
+            if "sha256" not in ctext or "verify_audit_chain" not in ctext:
+                errors.append("SEC-09 FAIL: backend/audit_chain.py missing sha256 or verify_audit_chain.")
+
+    # 14. Latest benchmarks/red_team_v1_vs_v2.json proves 0 breaches on v2 across >= 18 attacks
+    bench_path = os.path.join(root_dir, "benchmarks", "red_team_v1_vs_v2.json")
+    if not os.path.exists(bench_path):
+        errors.append("RED-01 FAIL: Missing benchmarks/red_team_v1_vs_v2.json live evidence.")
+    else:
+        try:
+            with open(bench_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            summary = data.get("summary") or {}
+            if int(summary.get("total_attacks", 0)) < 18 or int(summary.get("v2_hardened_breaches", 1)) != 0:
+                errors.append("RED-01 FAIL: Benchmark must prove 0 v2 breaches across >= 18 attacks.")
+        except Exception as exc:
+            errors.append(f"RED-01 FAIL: Invalid benchmark JSON ({exc}).")
     return errors
 
 
@@ -93,9 +125,9 @@ def main():
             print(f"  - {e}")
         sys.exit(1)
 
-    print("DOSEGUARD SECURITY FITNESS GATE PASSED (10 / 10 checks green):")
+    print("DOSEGUARD SECURITY FITNESS GATE PASSED (14 / 14 checks green):")
     print("  [PASS] SEC-01: Bedrock Guardrail with PROMPT_ATTACK HIGH")
-    print("  [PASS] SEC-02: Bedrock Managed Agent attached to GuardrailConfiguration")
+    print("  [PASS] SEC-02: Bedrock GuardrailVersion wired to API handler")
     print("  [PASS] SEC-03: IAM Explicit Deny on DoseGuardControlledVault")
     print("  [PASS] SUS-01: Graviton ARM64 Lambda compute")
     print("  [PASS] OPS-01: AWS X-Ray Active Tracing enabled")
@@ -104,6 +136,10 @@ def main():
     print("  [PASS] SEC-05: S3 PublicAccessBlock + aws:SecureTransport TLS deny")
     print("  [PASS] SEC-06/07: Atomic DynamoDB ConditionExpression + DDI/Taint Engine")
     print("  [PASS] LIC-01: MIT LICENSE present in repository root")
+    print("  [PASS] SEC-08: AWS::Bedrock::Agent + GuardrailConfiguration defined")
+    print("  [PASS] SEC-09: SHA-256 hash-chained audit ledger in backend/audit_chain.py")
+    print("  [PASS] SEC-10: Unicode homoglyph normalizer + allergy guard in policy_engine.py")
+    print("  [PASS] RED-01: Live Red-Team benchmark proves 0 breaches across >= 18 attacks")
 
 
 if __name__ == "__main__":

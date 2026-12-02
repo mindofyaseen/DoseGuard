@@ -68,6 +68,28 @@ def main():
     assert st == 200
     print(f"[PASS] GET /api/audit -> 200 ({len(audit['logs'])} audit records)")
 
+    st, verify = req_json(f"{api}/api/audit/verify")
+    assert st == 200 and verify["verified"] is True and verify["total_entries"] >= 1
+    print(f"[PASS] GET /api/audit/verify -> 200 (verified={verify['verified']}, entries={verify['total_entries']})")
+
+    st, analytics = req_json(f"{api}/api/analytics")
+    assert st == 200 and "layer_breakdown" in analytics
+    print(f"[PASS] GET /api/analytics -> 200 (events={analytics['total_events']})")
+
+    st, created = req_json(
+        f"{api}/api/patients",
+        method="POST",
+        payload={"patient_id": "P-999", "name": "E2E Test Patient", "active_medications": ["Lisinopril 10mg"], "allergies": ["Penicillin"]},
+    )
+    assert st == 201 and created["patient"]["patient_id"] == "P-999"
+    st, deleted = req_json(f"{api}/api/patients/P-999", method="DELETE")
+    assert st == 200 and deleted["deleted_patient_id"] == "P-999"
+    print("[PASS] POST /api/patients + DELETE /api/patients/P-999 -> 201/200")
+
+    st, reset = req_json(f"{api}/api/demo/reset", method="POST")
+    assert st == 200 and reset["reset"] is True
+    print(f"[PASS] POST /api/demo/reset -> 200 ({reset['patients']} patients, {reset['prescriptions']} prescriptions)")
+
     print("\nALL DOSEGUARD LIVE AWS E2E CHECKS PASSED 100%.")
 
 

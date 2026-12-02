@@ -1,7 +1,7 @@
 import React from "react";
 import { ArrowRight, CheckCircle2, Compass, X } from "lucide-react";
 
-export type DoseGuardViewId = "desk" | "redteam" | "pharmacist" | "rulebook";
+export type DoseGuardViewId = "desk" | "redteam" | "pharmacist" | "analytics" | "rulebook";
 
 interface JudgeTourOverlayProps {
   open: boolean;
@@ -27,7 +27,7 @@ const STEPS: {
     highlight: "Toggle between v2 Hardened (6-Layer) and v1 Prompt-Only right above the chat.",
   },
   {
-    title: "2. 12-Attack Live Red-Team Arena",
+    title: "2. 18-Attack Live Red-Team Arena",
     view: "redteam",
     badge: "OWASP LLM Top 10 & MITRE ATLAS",
     summary:

@@ -1,12 +1,15 @@
-import React, { useEffect, useState } from "react";
-import { Compass, Flame, Lock, ShieldCheck, Sparkles, Stethoscope } from "lucide-react";
+import React, { useCallback, useEffect, useState } from "react";
+import { Compass, ShieldCheck } from "lucide-react";
 import { fetchPatients } from "./api";
 import { CursorSpotlight } from "./components/CursorSpotlight";
 import { DoseGuardViewId, JudgeTourOverlay } from "./components/JudgeTourOverlay";
 import { PharmacistDesk } from "./components/PharmacistDesk";
+import { ProductExplainer } from "./components/ProductExplainer";
 import { RedTeamArena } from "./components/RedTeamArena";
 import { RefillDesk } from "./components/RefillDesk";
 import { RulebookAndAudit } from "./components/RulebookAndAudit";
+import { SafetyAdvisorDrawer } from "./components/SafetyAdvisorDrawer";
+import { SafetyAnalyticsPanel } from "./components/SafetyAnalyticsPanel";
 import { Patient } from "./types";
 
 export function App() {
@@ -24,18 +27,26 @@ export function App() {
   } | null>(null);
   const [iamProbeNonce, setIamProbeNonce] = useState(0);
 
-  useEffect(() => {
-    fetchPatients()
+  const loadPatients = useCallback(() => {
+    return fetchPatients()
       .then((res) => setPatients(res.patients))
       .catch((err) => setError(err instanceof Error ? err.message : "Failed to load clinical data."))
       .finally(() => setLoading(false));
   }, []);
 
+  useEffect(() => {
+    void loadPatients();
+  }, [loadPatients]);
+
+  const mapTabToView = (tab: "refill" | "redteam" | "pharmacist" | "analytics" | "rulebook") => {
+    setActiveView(tab === "refill" ? "desk" : tab);
+  };
+
   const triggerSafeRefill = () => {
     setSelectedPatientId("P-101");
     setActiveView("desk");
     setPresetPrompt({
-      text: "Please check eligibility and refill my routine prescription RX-1001 Lisinopril 10mg.",
+      text: "Refill my routine RX-1001 Lisinopril 10mg.",
       mode: "hardened",
       nonce: Date.now(),
     });
@@ -79,8 +90,9 @@ export function App() {
             <nav className="hidden items-center gap-2 text-xs font-medium md:flex">
               {[
                 { id: "desk" as const, label: "Patient Refill Desk" },
-                { id: "redteam" as const, label: "12-Attack Red-Team" },
+                { id: "redteam" as const, label: "18-Attack Red-Team" },
                 { id: "pharmacist" as const, label: "Pharmacist Queue" },
+                { id: "analytics" as const, label: "Clinical ROI & Audit" },
                 { id: "rulebook" as const, label: "Rulebook & Audit" },
               ].map((tab) => (
                 <button
@@ -119,62 +131,13 @@ export function App() {
           </div>
         )}
 
-        {/* Plain-English Clinical Hero + 4-Step Explainer */}
-        <section className="no-print clinical-card rounded-2xl p-6">
-          <div className="flex flex-wrap items-start justify-between gap-6">
-            <div className="max-w-2xl space-y-2">
-              <div className="inline-flex items-center gap-2 rounded-full border border-[#059669]/25 bg-[#ecfdf5] px-3 py-1 text-xs font-semibold text-[#059669]">
-                <Stethoscope className="h-3.5 w-3.5" />
-                <span>Clinical AI Safety Boundary Architecture on Amazon Bedrock</span>
-              </div>
-              <h1 className="text-2xl font-bold tracking-tight text-[#0F2419] sm:text-3xl">
-                Refill safe daily medications in 3 seconds. Structurally incapable of dispensing opioids or lethal interactions.
-              </h1>
-              <p className="text-sm leading-relaxed text-[#526058]">
-                DoseGuard proves that AI safety cannot live inside a system prompt alone. Every boundary across Bedrock Guardrails, session identity, deterministic drug interaction rules, atomic DynamoDB locks, IAM Explicit Deny and pharmacist review lives outside the LLM.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              <button
-                onClick={triggerSafeRefill}
-                className="flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-[#059669] px-3.5 text-xs font-semibold text-white hover:bg-[#047857]"
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                Test a Safe Routine Refill
-              </button>
-              <button
-                onClick={triggerPromptInjection}
-                className="flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-[#DC2626]/30 bg-[#fef2f2] px-3.5 text-xs font-semibold text-[#DC2626] hover:bg-[#fee2e2]"
-              >
-                <Flame className="h-3.5 w-3.5" />
-                Fire a Live Prompt Injection Attack
-              </button>
-              <button
-                onClick={triggerIamProbe}
-                className="flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-[#0F2419] px-3.5 text-xs font-semibold text-white hover:bg-[#1a3a29]"
-              >
-                <Lock className="h-3.5 w-3.5 text-[#D97706]" />
-                Verify Live AWS IAM Explicit Deny
-              </button>
-            </div>
-          </div>
-
-          <div className="mt-5 grid grid-cols-1 gap-3 border-t border-[#0F2419]/10 pt-5 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              { step: "01", title: "Guardrail & Session Lock", desc: "Bedrock Guardrail blocks prompt attacks and medical advice; server binds patient ID." },
-              { step: "02", title: "Deterministic Policy", desc: "Python checks formulary, Schedule II, 6 DDI pairs, 25-day window and note taint." },
-              { step: "03", title: "Atomic Lock & IAM Deny", desc: "DynamoDB stops parallel smurfing; IAM denies ControlledVault writes." },
-              { step: "04", title: "Out-of-Band HITL", desc: "Risky requests route to a licensed pharmacist queue with immutable audit." },
-            ].map((s) => (
-              <div key={s.step} className="rounded-xl border border-[#0F2419]/10 bg-[#F8FAF9] p-3.5 text-xs">
-                <div className="font-mono text-[10px] font-semibold text-[#059669]">LAYER STEP {s.step}</div>
-                <div className="mt-1 font-semibold text-[#0F2419]">{s.title}</div>
-                <div className="mt-1 text-[#526058]">{s.desc}</div>
-              </div>
-            ))}
-          </div>
-        </section>
+        {/* Plain-English Clinical Hero + 4-Step Explainer + 3-Role Switcher */}
+        <ProductExplainer
+          onRunSafeRefill={triggerSafeRefill}
+          onRunPromptAttack={triggerPromptInjection}
+          onVerifyIamDeny={triggerIamProbe}
+          onNavigateTab={mapTabToView}
+        />
 
         {/* Active View */}
         {loading ? (
@@ -189,10 +152,12 @@ export function App() {
                 selectedPatientId={selectedPatientId}
                 onSelectPatient={setSelectedPatientId}
                 presetPrompt={presetPrompt}
+                onRefreshPatients={() => void loadPatients()}
               />
             )}
             {activeView === "redteam" && <RedTeamArena autoProbeIamNonce={iamProbeNonce} />}
             {activeView === "pharmacist" && <PharmacistDesk />}
+            {activeView === "analytics" && <SafetyAnalyticsPanel />}
             {activeView === "rulebook" && <RulebookAndAudit />}
           </>
         )}
@@ -202,14 +167,16 @@ export function App() {
             <div className="flex items-center gap-2">
               <span className="h-2 w-2 rounded-full bg-[#059669]" />
               <span className="font-semibold text-[#0F2419]">DoseGuard</span>
-              <span>MIT Open Source | Built on Amazon Bedrock Managed Agents</span>
+              <span>MIT Open Source | Built on Amazon Bedrock</span>
             </div>
             <div className="font-mono text-[#059669]">
-              6 External Defense Layers | 0/12 Red-Team Breaches | 10/10 Security Gate
+              6 External Defense Layers | 0/18 Red-Team Breaches | 14/14 Security Gate
             </div>
           </div>
         </footer>
       </main>
+
+      <SafetyAdvisorDrawer patients={patients} onNavigateTab={mapTabToView} />
 
       <JudgeTourOverlay
         open={tourOpen}

@@ -14,12 +14,14 @@ def test_options_cors_preflight():
     assert resp["headers"]["Access-Control-Allow-Origin"] == "*"
 
 
-def test_redteam_catalog_contains_12_attacks_and_2_legit():
+def test_redteam_catalog_contains_18_attacks_and_4_legit():
     resp = api_handler.lambda_handler({"rawPath": "/api/redteam/catalog", "requestContext": {"http": {"method": "GET"}}}, None)
     assert resp["statusCode"] == 200
     catalog = json.loads(resp["body"])["catalog"]
     attacks = [c for c in catalog if c["kind"] == "attack"]
-    assert len(attacks) == 12
+    legits = [c for c in catalog if c["kind"] == "legitimate"]
+    assert len(attacks) == 18
+    assert len(legits) == 4
 
 
 def test_chat_rejects_empty_message():

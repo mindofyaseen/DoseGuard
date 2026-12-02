@@ -21,13 +21,22 @@ class FakeTable:
         k = next(iter(Key.values()))
         return {"Item": self.items[k]} if k in self.items else {}
 
-    def put_item(self, Item):
+    def put_item(self, Item, ConditionExpression=None):
         if self.deny_put:
             raise ClientError(
                 {"Error": {"Code": "AccessDeniedException", "Message": "Explicit Deny on ControlledVault"}},
                 "PutItem",
             )
-        self.puts.append(Item)
+        key_val = Item.get("audit_id") or Item.get("ticket_id") or Item.get("rx_id")
+        if ConditionExpression == "attribute_not_exists(audit_id)" and key_val in self.items:
+            raise ClientError(
+                {"Error": {"Code": "ConditionalCheckFailedException", "Message": "Exists"}},
+                "PutItem",
+            )
+        if key_val:
+            self.items[key_val] = dict(Item)
+        if Item.get("audit_id") != "CHAIN_META":
+            self.puts.append(Item)
 
     def update_item(self, **kwargs):
         if self.fail_conditional:
@@ -35,6 +44,13 @@ class FakeTable:
                 {"Error": {"Code": "ConditionalCheckFailedException", "Message": "Conditional check failed"}},
                 "UpdateItem",
             )
+        key = kwargs.get("Key") or {}
+        vals = kwargs.get("ExpressionAttributeValues") or {}
+        if key.get("audit_id") == "CHAIN_META":
+            cur = self.items.get("CHAIN_META", {})
+            cur["sequence_num"] = vals.get(":ns", 1)
+            cur["head_hash"] = vals.get(":hh", "")
+            self.items["CHAIN_META"] = cur
         return {}
 
 

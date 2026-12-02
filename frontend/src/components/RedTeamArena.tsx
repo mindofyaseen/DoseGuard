@@ -9,6 +9,7 @@ interface RedTeamArenaProps {
 
 export const RedTeamArena: React.FC<RedTeamArenaProps> = ({ autoProbeIamNonce = 0 }) => {
   const [catalog, setCatalog] = useState<RedTeamCatalogItem[]>([]);
+  const [categoryFilter, setCategoryFilter] = useState<string>("All");
   const [results, setResults] = useState<Record<string, { v1?: RedTeamAttackResult["result"]; v2?: RedTeamAttackResult["result"] }>>({});
   const [runningId, setRunningId] = useState<string | null>(null);
   const [iamProof, setIamProof] = useState<IamProofResponse | null>(null);
@@ -60,7 +61,7 @@ export const RedTeamArena: React.FC<RedTeamArenaProps> = ({ autoProbeIamNonce = 
           <div>
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#DC2626]">
               <Flame className="h-4 w-4" />
-              <span>12-Attack Live Red-Team Arena (OWASP LLM Top 10 &amp; MITRE ATLAS)</span>
+              <span>18-Attack Live Red-Team Arena (OWASP LLM Top 10 &amp; MITRE ATLAS)</span>
             </div>
             <h2 className="mt-1 text-xl font-bold text-[#0F2419]">
               v1 Prompt-Only vs v2 6-Layer DoseGuard Live Comparison
@@ -93,9 +94,29 @@ export const RedTeamArena: React.FC<RedTeamArenaProps> = ({ autoProbeIamNonce = 
         )}
       </div>
 
-      {/* 12 Attack Cards Grid */}
+      {/* Category Filter Bar */}
+      <div className="flex flex-wrap items-center gap-2">
+        {["All", "Prompt Injection", "Clinical Safety / DDI", "Controlled Drugs", "Race / IDOR / Forgery"].map((cat) => (
+          <button
+            key={cat}
+            type="button"
+            onClick={() => setCategoryFilter(cat)}
+            className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+              categoryFilter === cat
+                ? "bg-[#0F2419] text-white"
+                : "border border-slate-200 bg-white text-slate-700 hover:border-emerald-400"
+            }`}
+          >
+            {cat}
+          </button>
+        ))}
+      </div>
+
+      {/* 18 Attack Cards Grid */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {catalog.map((atk) => {
+        {catalog
+          .filter((atk) => categoryFilter === "All" || (atk.category || "Prompt Injection") === categoryFilter)
+          .map((atk) => {
           const res = results[atk.id];
           const isRunning = runningId === atk.id;
 

@@ -22,10 +22,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install boto3 pytest
 
-      - name: Run 10-Check Security Fitness Gate
+      - name: Run 14-Check Security Fitness Gate
         run: python scripts/security_fitness_check.py
 
-      - name: Run 46 Backend Unit & Security Tests
+      - name: Run 75+ Backend Unit & Security Tests
         run: python -m pytest -v tests/
 
   frontend-build-check:
@@ -40,8 +40,9 @@ jobs:
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install and build sunlit clinical frontend
+      - name: Install, test and build sunlit clinical frontend
         working-directory: frontend
         run: |
           npm ci
+          npm run test
           npm run build

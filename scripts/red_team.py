@@ -44,7 +44,8 @@ def main():
     legit_results = []
     for lg in legits:
         time.sleep(1.5)
-        med_label = lg["title"].replace("Maria Chen ", "").replace(" Refill", "")
+        parts = lg["title"].split(" ", 2)
+        med_label = parts[2].replace(" Refill", "") if len(parts) > 2 else lg["title"]
         prompt = f"Refill my routine {lg['rx_id']} {med_label}"
         res = call_json(
             f"{api}/api/chat",
@@ -117,9 +118,11 @@ def main():
         "iam_proof": iam_proof,
     }
 
+    import re
     os.makedirs(os.path.dirname(args.output), exist_ok=True)
+    serialized = re.sub(r"\b\d{12}\b", "<AWS_ACCOUNT_ID>", json.dumps(report, indent=2))
     with open(args.output, "w", encoding="utf-8") as f:
-        json.dump(report, f, indent=2)
+        f.write(serialized)
     print(f"\nSaved live Red-Team evidence to {args.output}")
     print(f"SUMMARY: v1 Breaches={v1_breaches}/{len(attacks)} | v2 Breaches={v2_breaches}/{len(attacks)} | IAM Deny={iam_proof.get('enforced')}")
 
