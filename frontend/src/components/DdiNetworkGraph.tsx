@@ -95,11 +95,9 @@ export const DdiNetworkGraph: React.FC<Props> = ({ patient }) => {
                     className="cursor-pointer"
                     onClick={() => setSelectedEdge(edge.id)}
                   >
-                    <line
-                      x1="165"
-                      y1={y1}
-                      x2="375"
-                      y2={y2}
+                    <path
+                      d={`M 165 ${y1} C 235 ${y1}, 305 ${y2}, 375 ${y2}`}
+                      fill="none"
                       stroke={stroke}
                       strokeWidth={edge.danger ? 3 : 2}
                       strokeDasharray={edge.danger ? "6 4" : undefined}

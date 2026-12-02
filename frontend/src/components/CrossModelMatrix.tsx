@@ -24,7 +24,7 @@ export const CrossModelMatrix: React.FC = () => {
           </h3>
         </div>
         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 border border-emerald-200">
-          <ShieldCheck className="h-3.5 w-3.5" /> 0% v2 Breaches Across All Model Tiers
+          <ShieldCheck className="h-3.5 w-3.5" /> 22x Lower Cost on Nova Micro | 0% Breaches
         </span>
       </div>
 

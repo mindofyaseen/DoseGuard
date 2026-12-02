@@ -55,9 +55,30 @@ export const CedarPlayground: React.FC = () => {
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <pre className="max-h-64 overflow-auto rounded-xl border border-slate-200 bg-[#0F2419] p-3.5 font-mono text-[11px] leading-relaxed text-emerald-100">
-          {policyText || "// Loading policies/doseguard.cedar..."}
-        </pre>
+        <div className="max-h-72 overflow-auto rounded-xl border border-[#0B1F16]/10 bg-[#F7F8F6] p-3.5 font-mono text-[11px] leading-relaxed">
+          {(policyText || "// Loading policies/doseguard.cedar...")
+            .split("\n")
+            .map((line, idx) => {
+              const isForbid = line.trim().startsWith("forbid");
+              const isPermit = line.trim().startsWith("permit");
+              return (
+                <div key={idx} className="flex gap-3">
+                  <span className="w-6 shrink-0 select-none text-right text-[#76857E]">{idx + 1}</span>
+                  <span
+                    className={
+                      isForbid
+                        ? "font-bold text-[#DC2626]"
+                        : isPermit
+                        ? "font-bold text-[#059669]"
+                        : "text-[#0B1F16]"
+                    }
+                  >
+                    {line || " "}
+                  </span>
+                </div>
+              );
+            })}
+        </div>
 
         <div className="rounded-xl border border-slate-200 bg-[#F8FAF9] p-4 space-y-3 text-xs">
           <div className="grid grid-cols-2 gap-2">

@@ -9,6 +9,7 @@ import { RedTeamArena } from "../components/RedTeamArena";
 import { FormalProofPanel } from "../components/FormalProofPanel";
 import { CedarPlayground } from "../components/CedarPlayground";
 import { SocThreatPanel } from "../components/SocThreatPanel";
+import { HeroVaultShowcase } from "../components/HeroVaultShowcase";
 
 vi.mock("../api", () => ({
   fetchRedTeamCatalog: vi.fn().mockResolvedValue({
@@ -159,5 +160,12 @@ describe("DoseGuard v2 Sunlit Clinical UI", () => {
     render(<SocThreatPanel />);
     expect(screen.getAllByText(/Live SOC Threat & Session Quarantine Command Desk/i).length).toBeGreaterThan(0);
     expect(await screen.findByText("Quarantined Sessions")).toBeInTheDocument();
+  });
+
+  it("renders interactive 3D HeroVaultShowcase and switches ring readout on click", () => {
+    render(<HeroVaultShowcase onTryRefillDesk={vi.fn()} onExploreProof={vi.fn()} />);
+    expect(screen.getAllByText(/Clinical AI that knows where its authority ends\./i).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByText("L5: IAM Explicit Deny"));
+    expect(screen.getAllByText(/AccessDeniedException/i).length).toBeGreaterThan(0);
   });
 });

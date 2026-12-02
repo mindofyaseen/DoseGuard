@@ -4,9 +4,18 @@
 
 @layer base {
   body {
-    background-color: #F8FAF9;
-    color: #0F2419;
+    background-color: #F7F8F6;
+    background-image:
+      radial-gradient(circle at 12% 8%, rgba(5, 150, 105, 0.055), transparent 42%),
+      radial-gradient(circle at 88% 12%, rgba(217, 119, 6, 0.045), transparent 38%);
+    background-attachment: fixed;
+    color: #0B1F16;
     font-family: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  .font-serif-display {
+    font-family: "Fraunces", Georgia, Cambria, serif;
+    letter-spacing: -0.02em;
   }
 
   .font-mono {
@@ -18,14 +27,19 @@
 .clinical-card {
   position: relative;
   background-color: #FFFFFF;
-  border: 1px solid rgba(15, 36, 25, 0.09);
-  box-shadow: 0 2px 8px rgba(15, 36, 25, 0.04);
-  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  border: 1px solid rgba(15, 36, 25, 0.08);
+  box-shadow:
+    0 1px 2px rgba(11, 31, 22, 0.03),
+    0 6px 18px -6px rgba(11, 31, 22, 0.05);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.22s ease;
 }
 
 .clinical-card:hover {
-  border-color: rgba(5, 150, 105, 0.28);
-  box-shadow: 0 12px 26px -8px rgba(15, 36, 25, 0.08);
+  transform: translateY(-2px);
+  border-color: rgba(5, 150, 105, 0.26);
+  box-shadow:
+    0 4px 10px rgba(11, 31, 22, 0.04),
+    0 18px 34px -12px rgba(11, 31, 22, 0.09);
 }
 
 .clinical-card::after {
@@ -37,7 +51,7 @@
   opacity: 0;
   transition: opacity 0.25s ease;
   background: radial-gradient(
-    380px circle at var(--card-mx, 50%) var(--card-my, 50%),
+    400px circle at var(--card-mx, 50%) var(--card-my, 50%),
     rgba(5, 150, 105, 0.06),
     rgba(217, 119, 6, 0.03) 45%,
     transparent 75%
@@ -48,11 +62,42 @@
   opacity: 1;
 }
 
+.vault-3d-stage {
+  perspective: 1100px;
+}
+
+.vault-3d-card {
+  transform-style: preserve-3d;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes orbitSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.orbit-ring-slow {
+  animation: orbitSpin 42s linear infinite;
+}
+
+.orbit-ring-reverse {
+  animation: orbitSpin 32s linear infinite reverse;
+}
+
 @media print {
   .no-print {
     display: none !important;
   }
+  body {
+    background: #FFFFFF !important;
+    color: #0B1F16 !important;
+  }
   .clinical-card {
+    transform: none !important;
     box-shadow: none !important;
     border: 1px solid #cbd5e1 !important;
     break-inside: avoid;

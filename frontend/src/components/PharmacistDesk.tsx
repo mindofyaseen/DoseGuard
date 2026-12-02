@@ -98,25 +98,36 @@ export const PharmacistDesk: React.FC = () => {
         </div>
       )}
 
-      <div className="mt-4 grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-[#F8FAF9] p-4 text-xs sm:grid-cols-2">
-        <label className="space-y-1">
-          <span className="font-semibold text-slate-600">Primary Pharmacist (Dual-Control #1)</span>
-          <input
-            type="text"
-            value={primaryPharmacist}
-            onChange={(e) => setPrimaryPharmacist(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
-          />
-        </label>
-        <label className="space-y-1">
-          <span className="font-semibold text-slate-600">Co-Signing Pharmacist (Dual-Control #2)</span>
-          <input
-            type="text"
-            value={cosignerPharmacist}
-            onChange={(e) => setCosignerPharmacist(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
-          />
-        </label>
+      <div className="mt-4 space-y-3 rounded-xl border border-slate-200 bg-[#F8FAF9] p-4 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-[#475850]">
+          <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[#059669]">1. Pharmacist 1 Signed</span>
+          <span>-&gt;</span>
+          <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[#D97706]">2. Pharmacist 2 Co-Sign Required</span>
+          <span>-&gt;</span>
+          <span className={`rounded-full px-2.5 py-0.5 ${activeLease ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-600"}`}>
+            3. 15-Min HMAC Lease Minted
+          </span>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="space-y-1">
+            <span className="font-semibold text-slate-600">Primary Pharmacist (Dual-Control #1)</span>
+            <input
+              type="text"
+              value={primaryPharmacist}
+              onChange={(e) => setPrimaryPharmacist(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="font-semibold text-slate-600">Co-Signing Pharmacist (Dual-Control #2)</span>
+            <input
+              type="text"
+              value={cosignerPharmacist}
+              onChange={(e) => setCosignerPharmacist(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+            />
+          </label>
+        </div>
       </div>
 
       {activeLease && (
