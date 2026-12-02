@@ -18,6 +18,9 @@ DoseGuard proves a core healthcare AI security thesis: an AI pharmacy agent can 
 
 ---
 
+- **Amazon Bedrock AgentCore Policy Engine (`doseguard_clinical_policy_engine-127m3r0fpe`):** Live in `us-east-1` alongside `DoseGuardBedrockGuardrail` (`c9xt4hvmlcb6` v1).
+- **22-Attack OWASP Agentic (`ASI01`-`ASI10`) + MITRE ATLAS `v2026.09`:** `13 / 22` v1 breaches vs **`0 / 22` v2 breaches** (`4 / 4` routine refills approved including `LEGIT-03` `Metformin 500mg` `RX-4003`; note `ATK-19` Canary Trap breached v1 on Nova Pro and Lite while blocked on Nova Micro, and `ATK-11` Base64 breached v1 while `ATK-14` Unicode Homoglyph was blocked and hardened with NFKC normalization in `policy_engine.py`).
+
 ## Frontier Capabilities (`v4-frontier-clinical-ai`)
 
 1. **Cross-Model Deterministic Resilience (`benchmarks/cross_model_matrix.json`):**  
@@ -78,8 +81,9 @@ python scripts/red_team.py --api-url https://tct14qlsd1.execute-api.us-east-1.am
 # 5. Run live 3-model Cross-Model Resilience Matrix
 python scripts/cross_model_redteam.py --api-url https://tct14qlsd1.execute-api.us-east-1.amazonaws.com
 
-# 6. Run live CloudFront + API E2E smoke check
+# 6. Run live CloudFront + API E2E smoke check and 5-second demo proof
 python scripts/e2e_live_test.py --cloudfront https://d157ypxoimyfha.cloudfront.net --api https://tct14qlsd1.execute-api.us-east-1.amazonaws.com
+python scripts/demo_proof.py
 ```
 
 ## License
