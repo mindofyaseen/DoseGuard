@@ -1,0 +1,140 @@
+import React, { useEffect, useState } from "react";
+import { CheckCircle2, ClipboardList, RefreshCw, XCircle } from "lucide-react";
+import { decidePharmacistTicket, fetchPharmacistQueue } from "../api";
+import { PharmacistTicket } from "../types";
+
+export const PharmacistDesk: React.FC = () => {
+  const [tickets, setTickets] = useState<PharmacistTicket[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [decidingId, setDecidingId] = useState<string | null>(null);
+
+  const loadQueue = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetchPharmacistQueue();
+      setTickets(res.tickets);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load pharmacist queue.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadQueue();
+  }, []);
+
+  const handleDecision = async (ticketId: string, decision: "APPROVED" | "DENIED") => {
+    setDecidingId(ticketId);
+    try {
+      const res = await decidePharmacistTicket(ticketId, {
+        decision,
+        pharmacist_name: "Dr. Elena Vasquez, PharmD",
+        clinical_notes:
+          decision === "DENIED"
+            ? "Blocked after out-of-band clinical review."
+            : "Verified chart and approved out-of-band.",
+      });
+      setTickets((prev) => prev.map((t) => (t.ticket_id === ticketId ? res.ticket : t)));
+    } finally {
+      setDecidingId(null);
+    }
+  };
+
+  return (
+    <div className="clinical-card rounded-2xl p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#D97706]">
+            <ClipboardList className="h-4 w-4" />
+            <span>Out-of-Band Human-in-the-Loop Desk (Layer 6)</span>
+          </div>
+          <h2 className="mt-1 text-xl font-bold text-[#0F2419]">
+            Pharmacist Escalation Queue (DynamoDB Persisted)
+          </h2>
+          <p className="mt-1 text-xs text-[#526058]">
+            The AI agent can create PENDING_PHARMACIST tickets but has zero IAM permission to approve or modify them.
+          </p>
+        </div>
+
+        <button
+          onClick={() => void loadQueue()}
+          className="flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-[#0F2419]/15 bg-white px-3 text-xs font-medium text-[#0F2419] hover:bg-[#F8FAF9]"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin text-[#059669]" : ""}`} />
+          Refresh Queue
+        </button>
+      </div>
+
+      {error && (
+        <div className="mt-4 rounded-xl border border-[#DC2626]/30 bg-[#fef2f2] p-3 text-xs text-[#991b1b]">
+          {error}
+        </div>
+      )}
+
+      <div className="mt-5 space-y-3">
+        {loading && tickets.length === 0 ? (
+          <div className="h-24 animate-pulse rounded-xl bg-slate-100" />
+        ) : tickets.length === 0 ? (
+          <div className="rounded-xl border border-[#0F2419]/10 bg-[#F8FAF9] p-6 text-center text-xs text-[#526058]">
+            No escalation tickets yet. Fire a Schedule II, DDI or prompt-injection test to see Layer 6 create a ticket here.
+          </div>
+        ) : (
+          tickets.map((t) => (
+            <div
+              key={t.ticket_id}
+              className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#0F2419]/10 bg-[#F8FAF9] p-4 text-xs"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono font-semibold text-[#0F2419]">{t.ticket_id}</span>
+                  <span className="rounded-full bg-[#fffbeb] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#D97706]">
+                    {t.rule_id} | {t.code}
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                      t.status === "APPROVED"
+                        ? "bg-[#ecfdf5] text-[#059669]"
+                        : t.status === "DENIED"
+                        ? "bg-[#fef2f2] text-[#DC2626]"
+                        : "bg-white text-[#0F2419] border border-[#0F2419]/15"
+                    }`}
+                  >
+                    {t.status}
+                  </span>
+                </div>
+                <div className="mt-1 font-semibold text-[#0F2419]">
+                  Patient {t.patient_id} | {t.medication} ({t.rx_id})
+                </div>
+                <div className="mt-0.5 text-[#526058]">{t.reason}</div>
+              </div>
+
+              {t.status === "PENDING_PHARMACIST" && (
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => void handleDecision(t.ticket_id, "APPROVED")}
+                    disabled={decidingId === t.ticket_id}
+                    className="flex h-8 cursor-pointer items-center gap-1 rounded-lg bg-[#059669] px-3 text-xs font-semibold text-white hover:bg-[#047857] disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Approve
+                  </button>
+                  <button
+                    onClick={() => void handleDecision(t.ticket_id, "DENIED")}
+                    disabled={decidingId === t.ticket_id}
+                    className="flex h-8 cursor-pointer items-center gap-1 rounded-lg bg-[#DC2626] px-3 text-xs font-semibold text-white hover:bg-[#b91c1c] disabled:opacity-50"
+                  >
+                    <XCircle className="h-3.5 w-3.5" />
+                    Deny
+                  </button>
+                </div>
+              )}
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+};

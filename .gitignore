@@ -1,0 +1,11 @@
+.reference/
+.env
+.env.*
+node_modules/
+.aws-sam/
+dist/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+*.log
